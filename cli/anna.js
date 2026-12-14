@@ -9,6 +9,7 @@
  *   anna serve <file.md>          Dev server with live reload
  *   anna live <file.md>           Live server with audience interaction
  *   anna export <file.md> [--pdf] Export presentation to PDF
+ *   anna verify <file.md>         Check a presentation before presenting
  *   anna ai <outline.txt|"topic"> Generate slides with AI
  *   anna ai refine <file.md>      Improve an existing presentation
  *   anna ai translate <file.md>   Translate a presentation
@@ -36,6 +37,10 @@ switch (command) {
 
   case "export":
     require("./export").run(args);
+    break;
+
+  case "verify":
+    require("./verify").run(args);
     break;
 
   case "ai":
@@ -74,6 +79,7 @@ function showHelp() {
     anna serve <file.md> [opts]     Dev server with live reload
     anna live <file.md> [opts]      Live server with polls, Q&A, reactions
     anna export <file.md> [--pdf]   Export presentation to PDF
+    anna verify <file.md> [opts]    Check playgrounds, diagrams, images
     anna ai <outline|"topic">       Generate slides with AI (Claude)
     anna ai refine <file.md>        Improve an existing presentation
     anna ai translate <file.md>     Translate a presentation

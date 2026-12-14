@@ -323,6 +323,31 @@ anna generate slides.md --offline --pwa   # full offline installable presentatio
 
 Combine both flags for a presentation that can be installed as a standalone app and works completely offline.
 
+## Verify
+
+Check a presentation before you go on stage, or in CI:
+
+```bash
+anna verify slides.md               # static + browser checks
+anna verify talks/*.md --strict     # several decks; warnings fail too
+anna verify slides.md --no-browser  # static checks only
+anna verify slides.md --json        # machine-readable output
+```
+
+```
+  slides.md  (14 slides, 3 playgrounds, 2 diagrams)
+  ✗ slides.md:42  slide 5  [playground] SyntaxError: Unexpected token ')'
+  ✗ slides.md:57  slide 6  [playground] Runtime error: TypeError: Cannot read properties of undefined (reading 'name')
+  ✗ slides.md:88  slide 9  [mermaid] Syntax error in diagram (unexpected end of diagram)
+  ⚠ slides.md:61  slide 7  [component] @stats item "- 10 things" has no "|": use "- VALUE | LABEL".
+```
+
+**Static checks** (no extra dependencies): JavaScript syntax in playgrounds, missing local images and slide backgrounds, unclosed code blocks, component blocks without `<!-- @end -->`, stray `@col`/`@vs`, unknown component names, `@use` without a matching `@component`, playground step numbering, polls without a question or with fewer than two options, and unknown theme or transition names.
+
+**Browser checks** (with `npm install puppeteer`): every JavaScript, HTML and multi-file playground runs in its own iframe, and uncaught errors, failed promises and errors in timers are reported. A playground that hangs for more than 5 seconds is reported by line. Every Mermaid diagram is parsed by Mermaid itself. `console.error()` in a playground is not counted as a failure. Mermaid needs network access unless it has been cached with `anna generate --offline`. With `puppeteer-core`, set `PUPPETEER_EXECUTABLE_PATH` to your Chrome.
+
+Exit code is `1` when errors are found (or warnings, with `--strict`), so it works as a CI step.
+
 ## Speaker View
 
 Press **S** for an enhanced speaker view:
