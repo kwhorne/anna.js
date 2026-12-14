@@ -444,3 +444,33 @@
 		pointer-events: none;
 	}
 }
+
+/* =========================================================
+   Workshop progress (presenter view, under each playground)
+   ========================================================= */
+
+.live-workshop {
+	margin: 0.4em auto 0;
+	max-width: 95%; /* same as .playground-widget */
+	font-family: system-ui, -apple-system, sans-serif;
+	font-size: 0.45em;
+	text-align: left;
+}
+
+.live-workshop-bar {
+	display: flex;
+	height: 8px;
+	border-radius: 4px;
+	overflow: hidden;
+	background: rgba(127, 127, 127, 0.25);
+}
+
+.live-workshop-done { background: #2ecc71; transition: width 0.4s; }
+.live-workshop-stuck { background: #ff9e64; transition: width 0.4s; }
+
+.live-workshop-text {
+	margin-top: 0.35em;
+	opacity: 0.85;
+}
+
+.live-workshop-has-stuck .live-workshop-text { opacity: 1; }

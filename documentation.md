@@ -257,7 +257,7 @@ anna live <input.md> [options]
 | Route | Description |
 |-------|-------------|
 | `/` | Presenter view — full presentation with live plugin injected. Only served to this machine; other devices are redirected to `/audience` |
-| `/audience` | Audience view — mobile-friendly page with polls, Q&A, and reactions |
+| `/audience` | Audience view — mobile-friendly page with polls, Q&A, reactions, and the current slide's playground ([Workshop Mode](#workshop-mode)) |
 | `/qr` | QR code page for sharing the audience URL (uses this machine's LAN address) |
 | `/api/state` | JSON endpoint with current server state |
 
@@ -1041,7 +1041,7 @@ The live server provides three views:
 | Route | Description |
 |-------|-------------|
 | `/` | Presenter view — full presentation with live widgets |
-| `/audience` | Audience view — mobile-friendly polls, Q&A, and reactions |
+| `/audience` | Audience view — mobile-friendly polls, Q&A, reactions, and the current slide's playground |
 | `/qr` | QR code page for sharing the audience URL |
 
 ### Live Polls
@@ -1079,6 +1079,20 @@ Add a Q&A widget where the audience can submit and upvote questions:
 - Questions sorted by popularity (most upvotes first)
 - Real-time updates as new questions arrive
 - Scrollable list for long Q&A sessions
+
+### Workshop Mode
+
+When the presenter moves to a slide with a `playground`, the same code appears on every attendee's `/audience` page in a real editor they can change and run. Attendees press **✓ Done** or **🙋 I'm stuck**, and the presenter sees the progress under the playground on the main screen:
+
+```
+✓ 12 of 30 done  ·  🙋 3 stuck
+```
+
+- Nothing to configure: any playground in a deck served with `anna live` works this way.
+- Progress is anonymous and only sent to the presenter view. Only attendees who are still connected are counted; their status comes back when they reconnect.
+- Attendees' code changes are kept when the presenter moves on and comes back. **↺ Reset code** returns to the code on the slide.
+- Fixing a typo in the Markdown during the workshop updates the code on attendees' screens right away. Votes and progress are kept, because polls, Q&A and playgrounds get IDs from their content.
+- Press **W** in the presenter view to hide or show the progress.
 
 ### Emoji Reactions
 

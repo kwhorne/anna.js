@@ -53,8 +53,10 @@ describe('anna live', { timeout: 15000 }, () => {
 
 	it('audience view connects to the same origin, not localhost', async () => {
 		const html = await (await fetch(URL + '/audience')).text();
-		assert.match(html, /io\(\)/);
-		assert.doesNotMatch(html, /io\("http:\/\/localhost/);
+		assert.match(html, /<script src="\/plugin\/live\/audience\.js"><\/script>/);
+		const js = await (await fetch(URL + '/plugin/live/audience.js')).text();
+		assert.match(js, /io\(\)/);
+		assert.doesNotMatch(js, /io\("http:\/\/localhost/);
 	});
 
 	it('survives malicious and malformed messages', async () => {
@@ -106,5 +108,150 @@ describe('anna live', { timeout: 15000 }, () => {
 		assert.equal(await changed, null);
 		audience.close();
 		attacker.close();
+	});
+});
+
+describe('anna live workshop mode', { timeout: 15000 }, () => {
+	const WPORT = PORT + 1;
+	const WURL = 'http://localhost:' + WPORT;
+	let dir;
+	let server;
+	let token;
+
+	const connectTo = () =>
+		new Promise((resolve, reject) => {
+			const socket = io(WURL, { transports: ['websocket'], forceNew: true, reconnection: false, timeout: 2000 });
+			socket.once('connect', () => resolve(socket));
+			socket.once('connect_error', reject);
+		});
+
+	// Connect and catch the slide-content sent right away
+	const connectWithContent = () =>
+		new Promise((resolve, reject) => {
+			const socket = io(WURL, { transports: ['websocket'], forceNew: true, reconnection: false, timeout: 2000 });
+			socket.once('slide-content', (content) => resolve({ socket, content }));
+			socket.once('connect_error', reject);
+		});
+
+	async function presenter() {
+		const socket = await connectTo();
+		const first = nextEvent(socket, 'workshop-progress', 1000);
+		socket.emit('presenter-hello', { token });
+		await first;
+		return socket;
+	}
+
+	before(async () => {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'anna-workshop-'));
+		const md = path.join(dir, 'slides.md');
+		fs.writeFileSync(
+			md,
+			'---\ntitle: Workshop\n---\n\n```poll Pick one\n- A\n- B\n```\n\n---\n\n```playground\nlet x = 1;\n\nconsole.log(x);\n```\n',
+			'utf-8',
+		);
+		server = spawn('node', [CLI, 'live', md, '--port', String(WPORT)], { stdio: ['ignore', 'pipe', 'pipe'] });
+		await new Promise((resolve, reject) => {
+			server.stdout.on('data', (chunk) => {
+				if (chunk.toString().includes('Presenter:')) resolve();
+			});
+			server.once('exit', (code) => reject(new Error('live server exited with ' + code)));
+		});
+		const html = await (await fetch(WURL + '/')).text();
+		token = html.match(/token: '([0-9a-f]+)'/)[1];
+	});
+
+	after(() => {
+		server.kill();
+		fs.rmSync(dir, { recursive: true, force: true });
+	});
+
+	it('sends the interactive items of the current slide on connect', async () => {
+		const { socket, content } = await connectWithContent();
+		assert.equal(content.title, 'Workshop');
+		assert.deepEqual(content.items.map((i) => i.type), ['poll']);
+		assert.equal(content.items[0].question, 'Pick one');
+		assert.deepEqual(content.items[0].options, ['A', 'B']);
+		assert.deepEqual(content.items[0].results, {});
+		socket.close();
+	});
+
+	it('uses the same IDs as the presenter HTML', async () => {
+		const html = await (await fetch(WURL + '/')).text();
+		const { socket, content } = await connectWithContent();
+		assert.match(html, new RegExp('data-poll-id="' + content.items[0].id + '"'));
+		socket.close();
+	});
+
+	it('sends the playground code when the presenter moves to it', async () => {
+		const p = await presenter();
+		const { socket: audience } = await connectWithContent();
+		const next = nextEvent(audience, 'slide-content');
+		p.emit('slide-changed', { h: 1, v: 0, token });
+		const content = await next;
+		assert.equal(content.items[0].type, 'playground');
+		assert.equal(content.items[0].code, 'let x = 1;\n\nconsole.log(x);');
+		p.emit('slide-changed', { h: 0, v: 0, token });
+		p.close();
+		audience.close();
+	});
+
+	it('reports done and stuck to the presenter, counting only connected attendees', async () => {
+		const p = await presenter();
+		const html = await (await fetch(WURL + '/')).text();
+		const pgId = html.match(/data-playground-id="([\w-]+)"/)[1];
+
+		const a1 = await connectTo();
+		const a2 = await connectTo();
+		a1.emit('audience-hello', { sessionId: 'att-1' });
+		a2.emit('audience-hello', { sessionId: 'att-2' });
+		await new Promise((r) => setTimeout(r, 200));
+
+		let progress = nextEvent(p, 'workshop-progress');
+		a1.emit('workshop-status', { playgroundId: pgId, status: 'done', sessionId: 'att-1' });
+		assert.deepEqual(await progress, { playgroundId: pgId, done: 1, stuck: 0, participants: 2 });
+
+		progress = nextEvent(p, 'workshop-progress');
+		a2.emit('workshop-status', { playgroundId: pgId, status: 'stuck', sessionId: 'att-2' });
+		assert.deepEqual(await progress, { playgroundId: pgId, done: 1, stuck: 1, participants: 2 });
+
+		progress = nextEvent(p, 'workshop-progress');
+		a2.close();
+		assert.deepEqual(await progress, { playgroundId: pgId, done: 1, stuck: 0, participants: 1 });
+
+		progress = nextEvent(p, 'workshop-progress');
+		a1.emit('workshop-status', { playgroundId: pgId, status: 'working', sessionId: 'att-1' });
+		assert.deepEqual(await progress, { playgroundId: pgId, done: 0, stuck: 0, participants: 1 });
+
+		a1.close();
+		p.close();
+	});
+
+	it('ignores invalid workshop messages', async () => {
+		const p = await presenter();
+		const a = await connectTo();
+		a.emit('audience-hello', { sessionId: 'att-3' });
+		await new Promise((r) => setTimeout(r, 200));
+		const progress = nextEvent(p, 'workshop-progress', 400);
+		a.emit('workshop-status', { playgroundId: 'pg-unknown', status: 'done', sessionId: 'att-3' });
+		a.emit('workshop-status', { playgroundId: '__proto__', status: 'done', sessionId: 'att-3' });
+		a.emit('workshop-status', { playgroundId: 'pg-x', status: 'hacked', sessionId: 'att-3' });
+		a.emit('workshop-status', null);
+		assert.equal(await progress, null);
+		a.close();
+		p.close();
+	});
+
+	it('only sends progress to the real presenter', async () => {
+		const html = await (await fetch(WURL + '/')).text();
+		const pgId = html.match(/data-playground-id="([\w-]+)"/)[1];
+		const spy = await connectTo();
+		spy.emit('presenter-hello', { token: 'wrong' });
+		const a = await connectTo();
+		a.emit('audience-hello', { sessionId: 'att-4' });
+		const leaked = nextEvent(spy, 'workshop-progress', 400);
+		a.emit('workshop-status', { playgroundId: pgId, status: 'done', sessionId: 'att-4' });
+		assert.equal(await leaked, null);
+		a.close();
+		spy.close();
 	});
 });

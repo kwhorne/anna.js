@@ -97,6 +97,7 @@
 			socket.on('poll-results', handlePollResults);
 			socket.on('qa-questions', handleQAQuestions);
 			socket.on('reaction-burst', handleReactionBurst);
+			socket.on('workshop-progress', handleWorkshopProgress);
 		} catch (e) {
 			console.warn('[Anna Live] Could not connect to server:', e.message);
 			socket = null;
@@ -117,10 +118,15 @@
 			connectSocket(config.url);
 			if (config.mode === 'presenter' && config.token) {
 				syncSlides(config.token);
+				// Join the presenter room to receive workshop progress
+				var hello = function() { socket.emit('presenter-hello', { token: config.token }); };
+				socket.on('connect', hello);
+				if (socket.connected) hello();
 			}
 			setupPolls();
 			setupQA();
 			injectReactionBar();
+			if (config.mode === 'presenter') setupWorkshopToggle();
 		});
 	}
 
@@ -136,6 +142,56 @@
 
 		Anna.addEventListener('slidechanged', emitSlide);
 		socket.on('connect', emitSlide);
+	}
+
+	// =========================================================
+	//  WORKSHOP PROGRESS (presenter)
+	// =========================================================
+
+	// Shown under each playground once someone has joined: how many
+	// attendees are done and how many are stuck. Press W to hide/show.
+	var workshopHidden = false;
+
+	function handleWorkshopProgress(data) {
+		if (!data || !data.playgroundId) return;
+		var nodes = document.querySelectorAll('.playground[data-playground-id]');
+		for (var i = 0; i < nodes.length; i++) {
+			if (nodes[i].getAttribute('data-playground-id') === data.playgroundId) {
+				renderWorkshopBadge(nodes[i], data);
+			}
+		}
+	}
+
+	function renderWorkshopBadge(playground, data) {
+		var badge = playground.nextElementSibling;
+		if (!badge || !badge.classList.contains('live-workshop')) {
+			if (!data.participants && !data.done && !data.stuck) return;
+			badge = document.createElement('div');
+			badge.className = 'live-workshop';
+			badge.innerHTML =
+				'<div class="live-workshop-bar">' +
+				'<span class="live-workshop-done"></span><span class="live-workshop-stuck"></span>' +
+				'</div><div class="live-workshop-text"></div>';
+			playground.parentNode.insertBefore(badge, playground.nextSibling);
+		}
+		var total = Math.max(data.participants, data.done + data.stuck, 1);
+		badge.querySelector('.live-workshop-done').style.width = (data.done / total * 100) + '%';
+		badge.querySelector('.live-workshop-stuck').style.width = (data.stuck / total * 100) + '%';
+		var text = '\u2713 ' + data.done + ' of ' + Math.max(data.participants, data.done + data.stuck) + ' done';
+		if (data.stuck > 0) text += '  \u00B7  \uD83D\uDE4B ' + data.stuck + ' stuck';
+		badge.querySelector('.live-workshop-text').textContent = text;
+		badge.classList.toggle('live-workshop-has-stuck', data.stuck > 0);
+		badge.style.display = workshopHidden ? 'none' : '';
+	}
+
+	function setupWorkshopToggle() {
+		Anna.addKeyBinding({ keyCode: 87, key: 'W', description: 'Show/hide workshop progress' }, function() {
+			workshopHidden = !workshopHidden;
+			var badges = document.querySelectorAll('.live-workshop');
+			for (var i = 0; i < badges.length; i++) {
+				badges[i].style.display = workshopHidden ? 'none' : '';
+			}
+		});
 	}
 
 	// =========================================================
@@ -253,7 +309,8 @@
 	function handlePollResults(data) {
 		var pollId = data.pollId;
 		var results = data.results || {};
-		var totalVotes = data.totalVotes || 0;
+		var totalVotes = 0;
+		for (var key in results) totalVotes += results[key];
 
 		var pollEl = document.querySelector('.live-poll[data-poll-id="' + pollId + '"]');
 		if (!pollEl) return;

@@ -22,7 +22,7 @@ const express = require('express');
 const { createServer } = require('http');
 const { Server } = require('socket.io');
 const { exec } = require('child_process');
-const { build } = require('./generate');
+const { build, parseDeck } = require('./generate');
 
 // --- Limits for audience input ---
 
@@ -33,6 +33,8 @@ const MAX_QUESTION_LENGTH = 500;
 const MAX_QUESTIONS_PER_QA = 200;
 const MAX_POLLS = 100;
 const MAX_QA_SESSIONS = 100;
+const MAX_AUDIENCE_SESSIONS = 5000;
+const WORKSHOP_STATUSES = new Set(['working', 'done', 'stuck']);
 
 // Allowed reactions: audience view sends a name, presenter plugin sends the emoji
 const REACTIONS = {
@@ -63,7 +65,8 @@ function run(args) {
 
   Routes:
     /           Presenter view (only from this machine)
-    /audience   Audience view (polls, Q&A, reactions)
+    /audience   Audience view: polls, Q&A, reactions, and the
+                playground on the current slide (workshop mode)
     /qr         QR code page for the audience URL
 
   The server watches the Markdown file for changes and
@@ -98,7 +101,10 @@ function run(args) {
 	const state = {
 		polls: new Map(),      // pollId -> { results: { option: count }, voters: Set }
 		questions: new Map(),  // qaId -> [{ id, text, votes, voterIds: Set, timestamp }]
-		currentSlide: { h: 0, v: 0 }
+		currentSlide: { h: 0, v: 0 },
+		deck: null,            // parseDeck(): interactive items per slide
+		workshop: new Map(),   // playgroundId -> Map(sessionId -> status)
+		audience: new Map()    // sessionId -> number of connected sockets
 	};
 
 	// Reaction aggregation buffer: { emoji: count }
@@ -111,6 +117,7 @@ function run(args) {
 
 	try {
 		presenterHTML = buildPresenterHTML(inputFile, port, presenterToken);
+		state.deck = parseDeck(inputFile);
 		console.log('  ✓ Initial build of ' + inputFile);
 	} catch (e) {
 		console.error('  Error during initial build: ' + e.message);
@@ -134,7 +141,7 @@ function run(args) {
 
 	// Audience view
 	app.get('/audience', (_req, res) => {
-		res.type('html').send(generateAudienceHTML());
+		res.sendFile(path.join(annaRoot, 'plugin', 'live', 'audience.html'));
 	});
 
 	// QR code page
@@ -172,6 +179,56 @@ function run(args) {
 	// Serve files relative to the Markdown file's directory (for local images, etc.)
 	app.use(express.static(path.dirname(path.resolve(inputFile))));
 
+	// --- Slide content and workshop progress ---
+
+	function playgroundIds() {
+		const ids = new Set();
+		for (const slide of state.deck.slides) {
+			for (const item of slide.items) {
+				if (item.type === 'playground') ids.add(item.id);
+			}
+		}
+		return ids;
+	}
+
+	/** What the audience sees for the current slide, with live results. */
+	function slideContent() {
+		const { h, v } = state.currentSlide;
+		const slide = state.deck.slides.find((s) => s.h === h && s.v === v);
+		const items = (slide ? slide.items : []).map((item) => {
+			if (item.type === 'poll') {
+				const poll = state.polls.get(item.id);
+				return Object.assign({}, item, { results: poll ? poll.results : {} });
+			}
+			if (item.type === 'qa') {
+				return Object.assign({}, item, { questions: serializeQuestions(state.questions.get(item.id) || []) });
+			}
+			return item;
+		});
+		return { h, v, title: state.deck.config.title || '', items };
+	}
+
+	function participants() {
+		return state.audience.size;
+	}
+
+	function progressFor(playgroundId) {
+		let done = 0;
+		let stuck = 0;
+		// Only attendees who are still here count; their status comes back
+		// when they reconnect
+		for (const [sessionId, status] of state.workshop.get(playgroundId) || new Map()) {
+			if (!state.audience.has(sessionId)) continue;
+			if (status === 'done') done++;
+			else if (status === 'stuck') stuck++;
+		}
+		return { playgroundId, done, stuck, participants: participants() };
+	}
+
+	function sendProgress(target, ids) {
+		for (const id of ids) target.emit('workshop-progress', progressFor(id));
+	}
+
 	// --- Socket.IO event handlers ---
 
 	io.on('connection', (socket) => {
@@ -191,6 +248,54 @@ function run(args) {
 
 		// Send current state on connect
 		socket.emit('slide-changed', state.currentSlide);
+		socket.emit('slide-content', slideContent());
+
+		// --- Presenter: receives workshop progress ---
+		on('presenter-hello', (data) => {
+			if (data.token !== presenterToken) return;
+			socket.join('presenter');
+			sendProgress(socket, playgroundIds());
+		});
+
+		// --- Audience: counted as a participant while connected ---
+		on('audience-hello', (data) => {
+			if (!isId(data.sessionId) || socket.data.sessionId) return;
+			const known = state.audience.has(data.sessionId);
+			if (!known && state.audience.size >= MAX_AUDIENCE_SESSIONS) return;
+			socket.data.sessionId = data.sessionId;
+			state.audience.set(data.sessionId, (state.audience.get(data.sessionId) || 0) + 1);
+			if (!known) sendProgress(io.to('presenter'), playgroundIds());
+		});
+
+		socket.on('disconnect', () => {
+			const id = socket.data.sessionId;
+			if (!id || !state.audience.has(id)) return;
+			const left = state.audience.get(id) - 1;
+			if (left > 0) {
+				state.audience.set(id, left);
+			} else {
+				state.audience.delete(id);
+				sendProgress(io.to('presenter'), playgroundIds());
+			}
+		});
+
+		// --- Workshop: done / stuck on a playground ---
+		on('workshop-status', (data) => {
+			const { playgroundId, status, sessionId } = data;
+			if (!isId(playgroundId) || !isId(sessionId) || !WORKSHOP_STATUSES.has(status)) return;
+			if (!playgroundIds().has(playgroundId)) return;
+
+			let statuses = state.workshop.get(playgroundId);
+			if (!statuses) {
+				statuses = new Map();
+				state.workshop.set(playgroundId, statuses);
+			}
+			if (!statuses.has(sessionId) && statuses.size >= MAX_AUDIENCE_SESSIONS) return;
+			if (status === 'working') statuses.delete(sessionId);
+			else statuses.set(sessionId, status);
+
+			io.to('presenter').emit('workshop-progress', progressFor(playgroundId));
+		});
 
 		// --- Poll vote ---
 		on('poll-vote', (data) => {
@@ -293,6 +398,7 @@ function run(args) {
 			if (Number.isInteger(data.h) && Number.isInteger(data.v)) {
 				state.currentSlide = { h: data.h, v: data.v };
 				socket.broadcast.emit('slide-changed', state.currentSlide);
+				socket.broadcast.emit('slide-content', slideContent());
 			}
 		});
 	});
@@ -329,6 +435,10 @@ function run(args) {
 		debounceTimer = setTimeout(() => {
 			try {
 				presenterHTML = buildPresenterHTML(inputFile, port, presenterToken);
+				state.deck = parseDeck(inputFile);
+				// IDs come from the content, so votes and progress survive the
+				// rebuild; the audience gets the (possibly fixed) code right away
+				io.emit('slide-content', slideContent());
 				console.log('  ✓ Rebuilt ' + inputFile);
 			} catch (e) {
 				console.error('  Error: ' + e.message);
@@ -406,364 +516,6 @@ function getLanAddress() {
 		}
 	}
 	return 'localhost';
-}
-
-/**
- * Generate the audience HTML page.
- */
-function generateAudienceHTML() {
-	return '<!doctype html>\n'
-		+ '<html>\n'
-		+ '\t<head>\n'
-		+ '\t\t<meta charset="utf-8">\n'
-		+ '\t\t<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">\n'
-		+ '\t\t<title>Anna.js — Audience View</title>\n'
-		+ '\t\t<link rel="stylesheet" href="/css/reset.css">\n'
-		+ '\t\t<link rel="stylesheet" href="/css/anna.css">\n'
-		+ '\t\t<link rel="stylesheet" href="/css/theme/league.css">\n'
-		+ '\t\t<link rel="stylesheet" href="/plugin/live/live.css">\n'
-		+ '\t\t<style>\n'
-		+ '\t\t\t*, *::before, *::after { box-sizing: border-box; }\n'
-		+ '\t\t\thtml, body {\n'
-		+ '\t\t\t\tmargin: 0; padding: 0;\n'
-		+ '\t\t\t\theight: 100%;\n'
-		+ '\t\t\t\tfont-family: "Source Sans Pro", Helvetica, sans-serif;\n'
-		+ '\t\t\t\tbackground: #1c1e20;\n'
-		+ '\t\t\t\tcolor: #eee;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.audience-container {\n'
-		+ '\t\t\t\tmax-width: 640px;\n'
-		+ '\t\t\t\tmargin: 0 auto;\n'
-		+ '\t\t\t\tpadding: 24px 16px;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.audience-header {\n'
-		+ '\t\t\t\ttext-align: center;\n'
-		+ '\t\t\t\tpadding-bottom: 16px;\n'
-		+ '\t\t\t\tborder-bottom: 1px solid rgba(255,255,255,0.1);\n'
-		+ '\t\t\t\tmargin-bottom: 24px;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.audience-header h1 {\n'
-		+ '\t\t\t\tfont-size: 1.4em;\n'
-		+ '\t\t\t\tmargin: 0 0 8px 0;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.connection-status {\n'
-		+ '\t\t\t\tdisplay: inline-flex;\n'
-		+ '\t\t\t\talign-items: center;\n'
-		+ '\t\t\t\tgap: 6px;\n'
-		+ '\t\t\t\tfont-size: 0.85em;\n'
-		+ '\t\t\t\tcolor: #999;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.connection-dot {\n'
-		+ '\t\t\t\twidth: 8px; height: 8px;\n'
-		+ '\t\t\t\tborder-radius: 50%;\n'
-		+ '\t\t\t\tbackground: #e74c3c;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.connection-dot.connected { background: #2ecc71; }\n'
-		+ '\t\t\t.slide-indicator {\n'
-		+ '\t\t\t\ttext-align: center;\n'
-		+ '\t\t\t\tfont-size: 0.85em;\n'
-		+ '\t\t\t\tcolor: #666;\n'
-		+ '\t\t\t\tmargin-bottom: 24px;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t#interactive-content {\n'
-		+ '\t\t\t\tmin-height: 200px;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.empty-state {\n'
-		+ '\t\t\t\ttext-align: center;\n'
-		+ '\t\t\t\tpadding: 60px 20px;\n'
-		+ '\t\t\t\tcolor: #666;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.empty-state .emoji { font-size: 2em; margin-bottom: 12px; }\n'
-		+ '\t\t\t/* Poll styles */\n'
-		+ '\t\t\t.audience-poll { margin-bottom: 24px; }\n'
-		+ '\t\t\t.audience-poll h3 { margin: 0 0 12px 0; font-size: 1.1em; }\n'
-		+ '\t\t\t.poll-option {\n'
-		+ '\t\t\t\tdisplay: block; width: 100%;\n'
-		+ '\t\t\t\tpadding: 12px 16px;\n'
-		+ '\t\t\t\tmargin-bottom: 8px;\n'
-		+ '\t\t\t\tbackground: rgba(255,255,255,0.08);\n'
-		+ '\t\t\t\tborder: 1px solid rgba(255,255,255,0.15);\n'
-		+ '\t\t\t\tborder-radius: 8px;\n'
-		+ '\t\t\t\tcolor: #eee;\n'
-		+ '\t\t\t\tfont-size: 1em;\n'
-		+ '\t\t\t\tcursor: pointer;\n'
-		+ '\t\t\t\ttransition: background 0.2s;\n'
-		+ '\t\t\t\ttext-align: left;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.poll-option:hover { background: rgba(255,255,255,0.15); }\n'
-		+ '\t\t\t.poll-option.voted {\n'
-		+ '\t\t\t\tbackground: rgba(46,204,113,0.2);\n'
-		+ '\t\t\t\tborder-color: #2ecc71;\n'
-		+ '\t\t\t\tcursor: default;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.poll-result-bar {\n'
-		+ '\t\t\t\theight: 4px; margin-top: 8px;\n'
-		+ '\t\t\t\tbackground: rgba(255,255,255,0.1);\n'
-		+ '\t\t\t\tborder-radius: 2px;\n'
-		+ '\t\t\t\toverflow: hidden;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.poll-result-fill {\n'
-		+ '\t\t\t\theight: 100%;\n'
-		+ '\t\t\t\tbackground: #42affa;\n'
-		+ '\t\t\t\ttransition: width 0.3s;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t/* Q&A styles */\n'
-		+ '\t\t\t.audience-qa { margin-bottom: 24px; }\n'
-		+ '\t\t\t.audience-qa h3 { margin: 0 0 12px 0; font-size: 1.1em; }\n'
-		+ '\t\t\t.qa-input-row {\n'
-		+ '\t\t\t\tdisplay: flex; gap: 8px;\n'
-		+ '\t\t\t\tmargin-bottom: 16px;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.qa-input-row input {\n'
-		+ '\t\t\t\tflex: 1;\n'
-		+ '\t\t\t\tpadding: 10px 14px;\n'
-		+ '\t\t\t\tbackground: rgba(255,255,255,0.08);\n'
-		+ '\t\t\t\tborder: 1px solid rgba(255,255,255,0.15);\n'
-		+ '\t\t\t\tborder-radius: 8px;\n'
-		+ '\t\t\t\tcolor: #eee;\n'
-		+ '\t\t\t\tfont-size: 0.95em;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.qa-input-row button {\n'
-		+ '\t\t\t\tpadding: 10px 18px;\n'
-		+ '\t\t\t\tbackground: #42affa;\n'
-		+ '\t\t\t\tborder: none;\n'
-		+ '\t\t\t\tborder-radius: 8px;\n'
-		+ '\t\t\t\tcolor: #fff;\n'
-		+ '\t\t\t\tfont-size: 0.95em;\n'
-		+ '\t\t\t\tcursor: pointer;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.qa-question {\n'
-		+ '\t\t\t\tdisplay: flex; align-items: flex-start; gap: 12px;\n'
-		+ '\t\t\t\tpadding: 12px;\n'
-		+ '\t\t\t\tmargin-bottom: 8px;\n'
-		+ '\t\t\t\tbackground: rgba(255,255,255,0.05);\n'
-		+ '\t\t\t\tborder-radius: 8px;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.qa-upvote {\n'
-		+ '\t\t\t\tbackground: none; border: 1px solid rgba(255,255,255,0.2);\n'
-		+ '\t\t\t\tborder-radius: 6px;\n'
-		+ '\t\t\t\tcolor: #aaa; padding: 4px 10px;\n'
-		+ '\t\t\t\tcursor: pointer; font-size: 0.85em;\n'
-		+ '\t\t\t\twhite-space: nowrap;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.qa-upvote.voted { color: #42affa; border-color: #42affa; }\n'
-		+ '\t\t\t.qa-question-text { flex: 1; line-height: 1.4; }\n'
-		+ '\t\t\t/* Reaction bar */\n'
-		+ '\t\t\t.reaction-bar {\n'
-		+ '\t\t\t\tposition: fixed; bottom: 0; left: 0; right: 0;\n'
-		+ '\t\t\t\tbackground: rgba(0,0,0,0.85);\n'
-		+ '\t\t\t\tpadding: 12px;\n'
-		+ '\t\t\t\tdisplay: flex;\n'
-		+ '\t\t\t\tjustify-content: center;\n'
-		+ '\t\t\t\tgap: 16px;\n'
-		+ '\t\t\t\tborder-top: 1px solid rgba(255,255,255,0.1);\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.reaction-btn {\n'
-		+ '\t\t\t\tfont-size: 1.6em;\n'
-		+ '\t\t\t\tbackground: none;\n'
-		+ '\t\t\t\tborder: none;\n'
-		+ '\t\t\t\tcursor: pointer;\n'
-		+ '\t\t\t\ttransition: transform 0.15s;\n'
-		+ '\t\t\t\tpadding: 4px 8px;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t.reaction-btn:active { transform: scale(1.3); }\n'
-		+ '\t\t\t/* Floating reactions */\n'
-		+ '\t\t\t.reaction-float {\n'
-		+ '\t\t\t\tposition: fixed;\n'
-		+ '\t\t\t\tbottom: 80px;\n'
-		+ '\t\t\t\tfont-size: 1.8em;\n'
-		+ '\t\t\t\tpointer-events: none;\n'
-		+ '\t\t\t\tanimation: floatUp 1.5s ease-out forwards;\n'
-		+ '\t\t\t}\n'
-		+ '\t\t\t@keyframes floatUp {\n'
-		+ '\t\t\t\t0% { opacity: 1; transform: translateY(0) scale(1); }\n'
-		+ '\t\t\t\t100% { opacity: 0; transform: translateY(-120px) scale(0.5); }\n'
-		+ '\t\t\t}\n'
-		+ '\t\t</style>\n'
-		+ '\t</head>\n'
-		+ '\t<body>\n'
-		+ '\t\t<div class="audience-container">\n'
-		+ '\t\t\t<div class="audience-header">\n'
-		+ '\t\t\t\t<h1>Anna.js Live</h1>\n'
-		+ '\t\t\t\t<div class="connection-status">\n'
-		+ '\t\t\t\t\t<span class="connection-dot" id="conn-dot"></span>\n'
-		+ '\t\t\t\t\t<span id="conn-text">Connecting...</span>\n'
-		+ '\t\t\t\t</div>\n'
-		+ '\t\t\t</div>\n'
-		+ '\t\t\t<div class="slide-indicator" id="slide-indicator">Slide 1</div>\n'
-		+ '\t\t\t<div id="interactive-content">\n'
-		+ '\t\t\t\t<div class="empty-state">\n'
-		+ '\t\t\t\t\t<div class="emoji">\u{1F3AC}</div>\n'
-		+ '\t\t\t\t\t<p>Waiting for the presentation to begin...</p>\n'
-		+ '\t\t\t\t</div>\n'
-		+ '\t\t\t</div>\n'
-		+ '\t\t</div>\n'
-		+ '\n'
-		+ '\t\t<div class="reaction-bar">\n'
-		+ '\t\t\t<button class="reaction-btn" data-reaction="thumbsup">\u{1F44D}</button>\n'
-		+ '\t\t\t<button class="reaction-btn" data-reaction="clap">\u{1F44F}</button>\n'
-		+ '\t\t\t<button class="reaction-btn" data-reaction="heart">\u{2764}\uFE0F</button>\n'
-		+ '\t\t\t<button class="reaction-btn" data-reaction="laugh">\u{1F602}</button>\n'
-		+ '\t\t\t<button class="reaction-btn" data-reaction="think">\u{1F914}</button>\n'
-		+ '\t\t\t<button class="reaction-btn" data-reaction="surprise">\u{1F62E}</button>\n'
-		+ '\t\t</div>\n'
-		+ '\n'
-		+ '\t\t<script src="/socket.io/socket.io.js"></script>\n'
-		+ '\t\t<script>\n'
-		+ '\t\t\t(function() {\n'
-		+ '\t\t\t\t// Session ID for vote deduplication\n'
-		+ '\t\t\t\tvar sessionId = sessionStorage.getItem("anna-session-id");\n'
-		+ '\t\t\t\tif (!sessionId) {\n'
-		+ '\t\t\t\t\tsessionId = Date.now().toString(36) + Math.random().toString(36).slice(2);\n'
-		+ '\t\t\t\t\tsessionStorage.setItem("anna-session-id", sessionId);\n'
-		+ '\t\t\t\t}\n'
-		+ '\n'
-		+ '\t\t\t\tvar socket = io();\n'
-		+ '\t\t\t\tvar connDot = document.getElementById("conn-dot");\n'
-		+ '\t\t\t\tvar connText = document.getElementById("conn-text");\n'
-		+ '\t\t\t\tvar slideIndicator = document.getElementById("slide-indicator");\n'
-		+ '\t\t\t\tvar content = document.getElementById("interactive-content");\n'
-		+ '\t\t\t\tvar votedPolls = {};\n'
-		+ '\t\t\t\tvar votedQuestions = {};\n'
-		+ '\n'
-		+ '\t\t\t\t// --- Connection status ---\n'
-		+ '\t\t\t\tsocket.on("connect", function() {\n'
-		+ '\t\t\t\t\tconnDot.classList.add("connected");\n'
-		+ '\t\t\t\t\tconnText.textContent = "Connected";\n'
-		+ '\t\t\t\t});\n'
-		+ '\t\t\t\tsocket.on("disconnect", function() {\n'
-		+ '\t\t\t\t\tconnDot.classList.remove("connected");\n'
-		+ '\t\t\t\t\tconnText.textContent = "Disconnected";\n'
-		+ '\t\t\t\t});\n'
-		+ '\n'
-		+ '\t\t\t\t// --- Slide changed ---\n'
-		+ '\t\t\t\tsocket.on("slide-changed", function(data) {\n'
-		+ '\t\t\t\t\tslideIndicator.textContent = "Slide " + (data.h + 1) + (data.v > 0 ? "." + (data.v + 1) : "");\n'
-		+ '\t\t\t\t});\n'
-		+ '\n'
-		+ '\t\t\t\t// --- Poll results ---\n'
-		+ '\t\t\t\tsocket.on("poll-results", function(data) {\n'
-		+ '\t\t\t\t\tvar pollEl = document.querySelector(\'[data-poll-id="\' + data.pollId + \'\"]\');\n'
-		+ '\t\t\t\t\tif (!pollEl) return;\n'
-		+ '\t\t\t\t\tvar total = 0;\n'
-		+ '\t\t\t\t\tfor (var k in data.results) total += data.results[k];\n'
-		+ '\t\t\t\t\tvar bars = pollEl.querySelectorAll(".poll-result-fill");\n'
-		+ '\t\t\t\t\tbars.forEach(function(bar) {\n'
-		+ '\t\t\t\t\t\tvar opt = bar.getAttribute("data-option");\n'
-		+ '\t\t\t\t\t\tvar count = data.results[opt] || 0;\n'
-		+ '\t\t\t\t\t\tvar pct = total > 0 ? (count / total * 100) : 0;\n'
-		+ '\t\t\t\t\t\tbar.style.width = pct + "%";\n'
-		+ '\t\t\t\t\t});\n'
-		+ '\t\t\t\t});\n'
-		+ '\n'
-		+ '\t\t\t\t// --- Q&A questions ---\n'
-		+ '\t\t\t\tsocket.on("qa-questions", function(data) {\n'
-		+ '\t\t\t\t\tvar qaEl = document.querySelector(\'[data-qa-id="\' + data.qaId + \'\"]\');\n'
-		+ '\t\t\t\t\tif (!qaEl) return;\n'
-		+ '\t\t\t\t\tvar listEl = qaEl.querySelector(".qa-list");\n'
-		+ '\t\t\t\t\tif (!listEl) return;\n'
-		+ '\t\t\t\t\tvar sorted = data.questions.slice().sort(function(a, b) { return b.votes - a.votes; });\n'
-		+ '\t\t\t\t\tlistEl.innerHTML = sorted.map(function(q) {\n'
-		+ '\t\t\t\t\t\tvar votedClass = votedQuestions[q.id] ? " voted" : "";\n'
-		+ '\t\t\t\t\t\treturn \'<div class="qa-question">\'\n'
-		+ '\t\t\t\t\t\t\t+ \'<button class="qa-upvote\' + votedClass + \'" data-question-id="\' + q.id + \'" data-qa-id="\' + data.qaId + \'">\\u25B2 \' + q.votes + \'</button>\'\n'
-		+ '\t\t\t\t\t\t\t+ \'<span class="qa-question-text">\' + escapeHTML(q.text) + \'</span>\'\n'
-		+ '\t\t\t\t\t\t\t+ \'</div>\';\n'
-		+ '\t\t\t\t\t}).join("");\n'
-		+ '\t\t\t\t});\n'
-		+ '\n'
-		+ '\t\t\t\t// --- Reaction burst ---\n'
-		+ '\t\t\t\tvar reactionEmojis = {\n'
-		+ '\t\t\t\t\tthumbsup: "\\uD83D\\uDC4D", clap: "\\uD83D\\uDC4F",\n'
-		+ '\t\t\t\t\theart: "\\u2764\\uFE0F", laugh: "\\uD83D\\uDE02",\n'
-		+ '\t\t\t\t\tthink: "\\uD83E\\uDD14", surprise: "\\uD83D\\uDE2E"\n'
-		+ '\t\t\t\t};\n'
-		+ '\n'
-		+ '\t\t\t\tsocket.on("reaction-burst", function(data) {\n'
-		+ '\t\t\t\t\tfor (var type in data) {\n'
-		+ '\t\t\t\t\t\tfor (var i = 0; i < Math.min(data[type], 10); i++) {\n'
-		+ '\t\t\t\t\t\t\tshowFloatingReaction(reactionEmojis[type] || type);\n'
-		+ '\t\t\t\t\t\t}\n'
-		+ '\t\t\t\t\t}\n'
-		+ '\t\t\t\t});\n'
-		+ '\n'
-		+ '\t\t\t\tfunction showFloatingReaction(emoji) {\n'
-		+ '\t\t\t\t\tvar el = document.createElement("div");\n'
-		+ '\t\t\t\t\tel.className = "reaction-float";\n'
-		+ '\t\t\t\t\tel.textContent = emoji;\n'
-		+ '\t\t\t\t\tel.style.left = (20 + Math.random() * 60) + "%";\n'
-		+ '\t\t\t\t\tdocument.body.appendChild(el);\n'
-		+ '\t\t\t\t\tsetTimeout(function() { el.remove(); }, 1500);\n'
-		+ '\t\t\t\t}\n'
-		+ '\n'
-		+ '\t\t\t\t// --- Reactions ---\n'
-		+ '\t\t\t\tdocument.querySelector(".reaction-bar").addEventListener("click", function(e) {\n'
-		+ '\t\t\t\t\tvar btn = e.target.closest(".reaction-btn");\n'
-		+ '\t\t\t\t\tif (!btn) return;\n'
-		+ '\t\t\t\t\tvar type = btn.getAttribute("data-reaction");\n'
-		+ '\t\t\t\t\tsocket.emit("reaction", { type: type });\n'
-		+ '\t\t\t\t\tshowFloatingReaction(btn.textContent);\n'
-		+ '\t\t\t\t});\n'
-		+ '\n'
-		+ '\t\t\t\t// --- Delegated click handlers for polls & Q&A ---\n'
-		+ '\t\t\t\tcontent.addEventListener("click", function(e) {\n'
-		+ '\t\t\t\t\t// Poll vote\n'
-		+ '\t\t\t\t\tvar optBtn = e.target.closest(".poll-option");\n'
-		+ '\t\t\t\t\tif (optBtn && !optBtn.classList.contains("voted")) {\n'
-		+ '\t\t\t\t\t\tvar pollId = optBtn.getAttribute("data-poll-id");\n'
-		+ '\t\t\t\t\t\tvar option = optBtn.getAttribute("data-option");\n'
-		+ '\t\t\t\t\t\tif (!votedPolls[pollId]) {\n'
-		+ '\t\t\t\t\t\t\tvotedPolls[pollId] = true;\n'
-		+ '\t\t\t\t\t\t\tsocket.emit("poll-vote", { pollId: pollId, option: option, sessionId: sessionId });\n'
-		+ '\t\t\t\t\t\t\tvar siblings = optBtn.parentElement.querySelectorAll(".poll-option");\n'
-		+ '\t\t\t\t\t\t\tsiblings.forEach(function(s) { s.classList.add("voted"); });\n'
-		+ '\t\t\t\t\t\t}\n'
-		+ '\t\t\t\t\t}\n'
-		+ '\n'
-		+ '\t\t\t\t\t// Q&A upvote\n'
-		+ '\t\t\t\t\tvar upBtn = e.target.closest(".qa-upvote");\n'
-		+ '\t\t\t\t\tif (upBtn && !upBtn.classList.contains("voted")) {\n'
-		+ '\t\t\t\t\t\tvar questionId = upBtn.getAttribute("data-question-id");\n'
-		+ '\t\t\t\t\t\tvar qaId = upBtn.getAttribute("data-qa-id");\n'
-		+ '\t\t\t\t\t\tif (!votedQuestions[questionId]) {\n'
-		+ '\t\t\t\t\t\t\tvotedQuestions[questionId] = true;\n'
-		+ '\t\t\t\t\t\t\tsocket.emit("qa-upvote", { qaId: qaId, questionId: questionId, sessionId: sessionId });\n'
-		+ '\t\t\t\t\t\t\tupBtn.classList.add("voted");\n'
-		+ '\t\t\t\t\t\t}\n'
-		+ '\t\t\t\t\t}\n'
-		+ '\t\t\t\t});\n'
-		+ '\n'
-		+ '\t\t\t\t// --- Q&A submit ---\n'
-		+ '\t\t\t\tcontent.addEventListener("keydown", function(e) {\n'
-		+ '\t\t\t\t\tif (e.key === "Enter" && e.target.classList.contains("qa-input")) {\n'
-		+ '\t\t\t\t\t\tsubmitQuestion(e.target);\n'
-		+ '\t\t\t\t\t}\n'
-		+ '\t\t\t\t});\n'
-		+ '\t\t\t\tcontent.addEventListener("click", function(e) {\n'
-		+ '\t\t\t\t\tvar submitBtn = e.target.closest(".qa-submit");\n'
-		+ '\t\t\t\t\tif (submitBtn) {\n'
-		+ '\t\t\t\t\t\tvar input = submitBtn.parentElement.querySelector(".qa-input");\n'
-		+ '\t\t\t\t\t\tif (input) submitQuestion(input);\n'
-		+ '\t\t\t\t\t}\n'
-		+ '\t\t\t\t});\n'
-		+ '\n'
-		+ '\t\t\t\tfunction submitQuestion(input) {\n'
-		+ '\t\t\t\t\tvar text = input.value.trim();\n'
-		+ '\t\t\t\t\tvar qaId = input.getAttribute("data-qa-id");\n'
-		+ '\t\t\t\t\tif (!text || !qaId) return;\n'
-		+ '\t\t\t\t\tsocket.emit("qa-question", { qaId: qaId, text: text, sessionId: sessionId });\n'
-		+ '\t\t\t\t\tinput.value = "";\n'
-		+ '\t\t\t\t}\n'
-		+ '\n'
-		+ '\t\t\t\tfunction escapeHTML(str) {\n'
-		+ '\t\t\t\t\tvar div = document.createElement("div");\n'
-		+ '\t\t\t\t\tdiv.textContent = str;\n'
-		+ '\t\t\t\t\treturn div.innerHTML;\n'
-		+ '\t\t\t\t}\n'
-		+ '\t\t\t})();\n'
-		+ '\t\t</script>\n'
-		+ '\t</body>\n'
-		+ '</html>\n';
 }
 
 /**
