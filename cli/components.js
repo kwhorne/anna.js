@@ -13,24 +13,51 @@ const { marked } = require('marked');
  * @returns {string} - Markdown with components expanded
  */
 function processComponents(content) {
+	// Code is opaque: markers inside code blocks or inline code are shown
+	// as written, and never open, close or split a component.
+	const { text, restore } = protectCode(content);
+	content = text;
+	const md = {
+		block: (s) => marked(restore(s)),
+		inline: (s) => marked.parseInline(restore(s)),
+	};
+
 	// Step 1: Extract and remove custom component definitions
 	const components = {};
 	content = extractComponentDefinitions(content, components);
 
 	// Step 2: Expand built-in components
-	content = expandColumns(content);
-	content = expandComparison(content);
-	content = expandTimeline(content);
+	content = expandColumns(content, md);
+	content = expandComparison(content, md);
+	content = expandTimeline(content, md);
 	content = expandQuote(content);
 	content = expandStats(content);
-	content = expandCards(content);
-	content = expandImageText(content);
-	content = expandIconList(content);
+	content = expandCards(content, md);
+	content = expandImageText(content, md);
+	content = expandIconList(content, md);
 
 	// Step 3: Expand custom @use directives
 	content = expandCustomUsages(content, components);
 
-	return content;
+	return restore(content);
+}
+
+/**
+ * Replace fenced code blocks (same rule as the slide parser) and inline
+ * code spans with placeholders. restore() puts the original text back.
+ */
+function protectCode(content) {
+	const saved = [];
+	const save = (match) => {
+		saved.push(match);
+		return `\u0000ANNACODE${saved.length - 1}\u0000`;
+	};
+	const text = content
+		.replace(/```[\s\S]*?```/g, save)
+		.replace(/``[^\n]+?``|`[^`\n]+`/g, save);
+	const restore = (str) =>
+		str.replace(/\u0000ANNACODE(\d+)\u0000/g, (_, i) => saved[i]);
+	return { text, restore };
 }
 
 // ---------------------------------------------------------------------------
@@ -94,13 +121,13 @@ function expandCustomUsages(content, components) {
 /**
  * @columns ... @col ... @end  →  multi-column layout
  */
-function expandColumns(content) {
+function expandColumns(content, md) {
 	const regex = /<!--\s*@columns\s*-->\n?([\s\S]*?)<!--\s*@end\s*-->/g;
 	return content.replace(regex, (_, inner) => {
 		const cols = inner.split(/<!--\s*@col\s*-->/);
 		const colsHTML = cols
 			.map((col) => {
-				const html = marked(col.trim());
+				const html = md.block(col.trim());
 				return `<div class="anna-col">\n${html}\n</div>`;
 			})
 			.join('\n');
@@ -111,15 +138,15 @@ function expandColumns(content) {
 /**
  * @comparison pros="Pros" cons="Cons" ... @vs ... @end  →  side-by-side comparison
  */
-function expandComparison(content) {
+function expandComparison(content, md) {
 	const regex = /<!--\s*@comparison\s+(.*?)\s*-->\n?([\s\S]*?)<!--\s*@end\s*-->/g;
 	return content.replace(regex, (_, attrStr, inner) => {
 		const attrs = parseAttributes(attrStr);
 		const prosLabel = attrs.pros || 'Pros';
 		const consLabel = attrs.cons || 'Cons';
 		const sides = inner.split(/<!--\s*@vs\s*-->/);
-		const prosContent = sides[0] ? marked(sides[0].trim()) : '';
-		const consContent = sides[1] ? marked(sides[1].trim()) : '';
+		const prosContent = sides[0] ? md.block(sides[0].trim()) : '';
+		const consContent = sides[1] ? md.block(sides[1].trim()) : '';
 		return (
 			`<div class="anna-comparison">\n` +
 			`<div class="anna-comparison-side anna-comparison-pros">\n` +
@@ -139,7 +166,7 @@ function expandComparison(content) {
  * @timeline ... @end  →  vertical timeline
  * Each `- ` list item becomes a timeline item.
  */
-function expandTimeline(content) {
+function expandTimeline(content, md) {
 	const regex = /<!--\s*@timeline\s*-->\n?([\s\S]*?)<!--\s*@end\s*-->/g;
 	return content.replace(regex, (_, inner) => {
 		const items = inner
@@ -149,7 +176,7 @@ function expandTimeline(content) {
 			.filter((l) => l.length > 0);
 		const itemsHTML = items
 			.map((item) => {
-				const html = marked.parseInline(item);
+				const html = md.inline(item);
 				return (
 					`<div class="anna-timeline-item">\n` +
 					`<div class="anna-timeline-dot"></div>\n` +
@@ -214,14 +241,14 @@ function expandStats(content) {
  * @cards ... @end  →  grid of cards
  * Split on `### ` headings. Each heading + content below becomes a card.
  */
-function expandCards(content) {
+function expandCards(content, md) {
 	const regex = /<!--\s*@cards\s*-->\n?([\s\S]*?)<!--\s*@end\s*-->/g;
 	return content.replace(regex, (_, inner) => {
 		// Split on ### headings, keeping the heading with each section
 		const sections = inner.trim().split(/(?=^### )/m).filter((s) => s.trim());
 		const cardsHTML = sections
 			.map((section) => {
-				const html = marked(section.trim());
+				const html = md.block(section.trim());
 				return `<div class="anna-card">\n${html}\n</div>`;
 			})
 			.join('\n');
@@ -233,14 +260,14 @@ function expandCards(content) {
  * @image-text src="..." alt="..." side="left|right" ... @end
  * Image with text side-by-side.
  */
-function expandImageText(content) {
+function expandImageText(content, md) {
 	const regex = /<!--\s*@image-text\s+(.*?)\s*-->\n?([\s\S]*?)<!--\s*@end\s*-->/g;
 	return content.replace(regex, (_, attrStr, inner) => {
 		const attrs = parseAttributes(attrStr);
 		const src = attrs.src || '';
 		const alt = attrs.alt || '';
 		const side = attrs.side || 'left';
-		const textHTML = marked(inner.trim());
+		const textHTML = md.block(inner.trim());
 		return (
 			`<div class="anna-image-text anna-image-${side}">\n` +
 			`<div class="anna-image-text-img">\n` +
@@ -258,7 +285,7 @@ function expandImageText(content) {
  * @icon-list ... @end  →  list with large icons/emoji
  * Each `- ICON | TITLE | DESCRIPTION` line becomes an item.
  */
-function expandIconList(content) {
+function expandIconList(content, md) {
 	const regex = /<!--\s*@icon-list\s*-->\n?([\s\S]*?)<!--\s*@end\s*-->/g;
 	return content.replace(regex, (_, inner) => {
 		const items = inner
@@ -270,7 +297,7 @@ function expandIconList(content) {
 			.map((item) => {
 				const parts = item.split('|').map((p) => p.trim());
 				const icon = parts[0] || '';
-				const title = parts[1] ? marked.parseInline(parts[1]) : '';
+				const title = parts[1] ? md.inline(parts[1]) : '';
 				const desc = parts[2] || '';
 				return (
 					`<div class="anna-icon-list-item">\n` +
