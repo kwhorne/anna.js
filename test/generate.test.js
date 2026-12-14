@@ -324,3 +324,60 @@ describe('anna init', () => {
 		assert.match(html, /Anna\.initialize/);
 	});
 });
+
+describe('components and code', () => {
+	const { processComponents } = require('../cli/components');
+
+	it('leaves component markers inside fenced code blocks alone', () => {
+		const md = 'Before\n\n```markdown\n<!-- @columns -->\nLeft\n<!-- @col -->\nRight\n<!-- @end -->\n```\n';
+		assert.equal(processComponents(md), md);
+	});
+
+	it('leaves component markers inside inline code alone', () => {
+		const md = 'Use `<!-- @stats -->` and `<!-- @end -->` to show numbers.\n';
+		assert.equal(processComponents(md), md);
+	});
+
+	it('does not let a marker in code swallow a real component', () => {
+		const md =
+			'```html\n<!-- @columns -->\n```\n\n<!-- @stats -->\n- 10 | Things\n<!-- @end -->\n';
+		const out = processComponents(md);
+		assert.match(out, /```html\n<!-- @columns -->\n```/);
+		assert.match(out, /<span class="anna-stat-value">10<\/span>/);
+	});
+
+	it('still renders code blocks inside components', () => {
+		const md = '<!-- @columns -->\n```js\nconst a = 1;\n```\n<!-- @col -->\nText with `code`\n<!-- @end -->\n';
+		const out = processComponents(md);
+		assert.match(out, /<pre><code class="language-js">const a = 1;\n<\/code><\/pre>/);
+		assert.match(out, /<code>code<\/code>/);
+		assert.doesNotMatch(out, /\u0000/);
+	});
+
+	it('does not split cards on a ### line inside a code block', () => {
+		const md = '<!-- @cards -->\n### One\n```md\n### not a card\n```\n### Two\nText\n<!-- @end -->\n';
+		const out = processComponents(md);
+		assert.equal((out.match(/class="anna-card"/g) || []).length, 2);
+	});
+
+	it('keeps code blocks in custom component templates', () => {
+		const md =
+			'<!-- @component: snippet -->\n**{title}**\n```js\nlet x = 1;\n```\n<!-- @end -->\n\n<!-- @use: snippet title="Hi" -->\n';
+		const out = processComponents(md);
+		assert.match(out, /\*\*Hi\*\*\n```js\nlet x = 1;\n```/);
+	});
+
+	it('renders the literal markers in the generated slide', () => {
+		const input = path.join(__dirname, 'tmp-components.md');
+		const output = path.join(__dirname, 'tmp-components.html');
+		fs.writeFileSync(input, '---\ntitle: C\n---\n\n```markdown\n<!-- @columns -->\nA\n<!-- @end -->\n```\n');
+		try {
+			const html = generate(input, output);
+			assert.match(html, /&lt;!-- @columns --&gt;/);
+			assert.doesNotMatch(html, /class="anna-columns"/);
+		} finally {
+			fs.rmSync(input, { force: true });
+			fs.rmSync(output, { force: true });
+		}
+	});
+});
