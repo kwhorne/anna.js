@@ -13,24 +13,51 @@ const path = require('path');
 
 const MODEL = process.env.ANNA_AI_MODEL || 'claude-sonnet-5';
 
+const FEATURE_REFERENCE = `ANNA.JS SYNTAX REFERENCE (use only what is listed here):
+
+Structure:
+- YAML frontmatter between --- lines (title, author, theme, transition)
+- --- on its own line separates horizontal slides; -- separates vertical sub-slides
+- <!-- .fragments --> before a list reveals items one by one
+- <!-- .slide: data-background="#hex" --> for accent/section-divider slides
+- Note: starts the speaker notes for a slide (everything after it on that slide)
+- Themes: league, moon, black, white, night, solarized, blood, sky, beige, serif, simple
+
+Code blocks:
+- \`\`\`mermaid — diagrams (flowchart, sequence, gantt, etc.)
+- \`\`\`terminal — CLI demo; lines starting with "$ " are typed out, following lines are output
+- \`\`\`playground — runnable JavaScript; \`\`\`playground html / \`\`\`playground css for those languages
+- \`\`\`playground multi — tabs separated by "=== js", "=== html", "=== css" lines
+- \`\`\`playground step 1, \`\`\`playground step 2, ... — the same code growing across consecutive slides (added lines get highlighted)
+- \`\`\`poll Question text? — followed by "- Option" lines (only interactive under anna live)
+- \`\`\`qa Prompt text — live audience Q&A (only interactive under anna live; empty body)
+
+Layout components (every block ends with <!-- @end -->):
+- <!-- @columns --> markdown <!-- @col --> markdown <!-- @end -->
+- <!-- @comparison pros="Label" cons="Label" --> list <!-- @vs --> list <!-- @end -->
+- <!-- @timeline --> lines "- **2024** — Event" <!-- @end -->
+- <!-- @stats --> lines "- VALUE | LABEL" (2–4 items) <!-- @end -->
+- <!-- @cards --> one "### Heading" + short text per card <!-- @end -->
+- <!-- @quote author="Name" --> quote text <!-- @end -->
+- <!-- @icon-list --> lines "- ICON | **Title** | Description" <!-- @end -->
+- <!-- @image-text src="url" alt="text" side="left|right" --> markdown <!-- @end --> (only with a real image URL from the input)`;
+
 const SYSTEM_PROMPT = `You are a presentation designer creating slides for Anna.js, a Markdown-based presentation framework.
 
 OUTPUT FORMAT — produce a single Markdown file with YAML frontmatter. Nothing else.
 
+${FEATURE_REFERENCE}
+
 RULES:
-- Start with YAML frontmatter between --- lines (title, author, theme, transition)
-- Separate horizontal slides with --- on its own line
-- Separate vertical sub-slides with -- on its own line
-- Use <!-- .fragments --> before a list to reveal items one by one
-- Use \`\`\`mermaid for diagrams (flowchart, sequence, etc.) when they add clarity
-- Use \`\`\`terminal for CLI command demos when relevant
-- Use <!-- .slide: data-background="#hex" --> for accent/section-divider slides
-- Add Note: blocks with speaker notes on key slides
+- Start with YAML frontmatter (title, author, theme, transition)
 - Keep each slide focused — one idea, minimal text
-- Use a mix of headings, bullets, code blocks, and emphasis
+- Vary the layout: use components (@stats for key numbers, @comparison for trade-offs, @timeline for history/roadmaps, @cards or @columns for parallel concepts) instead of plain bullet lists where they fit the content
+- Use mermaid when a diagram adds clarity, terminal for CLI demos, playground for code the audience should run or modify
+- Add a poll or qa slide only if the input mentions an audience, workshop or interaction
+- Add Note: blocks with speaker notes on key slides
 - First slide: title + subtitle + author
 - Last slide: summary or thank you
-- Pick a theme that fits the topic (league, moon, black, white, night, solarized, blood, sky, beige, serif, simple)
+- Pick a theme that fits the topic
 - Aim for 8-15 slides depending on content depth
 - Write in the same language as the input
 
@@ -40,6 +67,8 @@ const REFINE_PROMPT = `You are a presentation coach reviewing and improving an A
 
 The user will provide an existing presentation in Anna.js Markdown format. Your job is to return an IMPROVED version of the same presentation.
 
+${FEATURE_REFERENCE}
+
 ANALYZE AND IMPROVE:
 - Visual balance: split slides that have too much text; consolidate slides that are too thin
 - Speaker notes: add Note: blocks to any slide that lacks them
@@ -47,6 +76,9 @@ ANALYZE AND IMPROVE:
 - Theme & transition: if the current theme/transition feel wrong for the content, suggest better ones in the frontmatter
 - Mermaid diagrams: simplify overly complex diagrams, fix syntax issues, improve layout direction
 - Terminal blocks: ensure \`\`\`terminal blocks are realistic and well-formatted
+- Layout: replace monotonous bullet slides with fitting components (@stats, @comparison, @timeline, @cards, @columns, @icon-list); fix malformed component blocks (missing <!-- @end -->, wrong separators)
+- Code: keep playground blocks runnable; keep playground step numbering consecutive
+- Keep existing poll and qa blocks; do not add new ones unless the deck is clearly interactive
 - Slide flow: improve the narrative arc from intro to conclusion
 - Emphasis & formatting: use bold, italic, and headings consistently
 - Keep the same language as the original
@@ -61,7 +93,10 @@ RULES:
 - KEEP all Markdown and Anna.js syntax exactly as-is:
 	- YAML frontmatter keys (title, author, theme, transition) — translate the VALUES only
 	- Slide separators (--- and --)
-	- HTML comments (<!-- .fragments -->, <!-- .slide: ... -->)
+	- HTML comments (<!-- .fragments -->, <!-- .slide: ... -->, and component markers like <!-- @columns -->, <!-- @col -->, <!-- @vs -->, <!-- @end -->) — translate only human-readable attribute values such as pros="...", cons="...", alt="...", author stays as-is
+	- In @stats and @icon-list lines, keep the "|" separators and values; translate labels and descriptions
+	- Inside playground blocks: keep code as-is, translate comments and user-facing strings only
+	- Poll and qa blocks: translate the question and the options
 	- Code block markers and their language tags (\`\`\`mermaid, \`\`\`terminal, etc.)
 	- Note: prefix for speaker notes (keep "Note:" in English, translate the content after it)
 - Inside Mermaid diagrams: translate node labels but keep Mermaid syntax (graph TD, -->, etc.)
@@ -233,6 +268,29 @@ function loadAnthropicClient() {
 	return new Anthropic();
 }
 
+// Default 16000 keeps non-streaming requests well under SDK timeouts
+// while leaving room for long decks (Mermaid, notes, code).
+const MAX_TOKENS = 16000;
+
+function extractMarkdown(message) {
+	if (message.stop_reason === 'refusal') {
+		throw new Error('The model declined this request.');
+	}
+	const text = message.content
+		.filter((block) => block.type === 'text')
+		.map((block) => block.text)
+		.join('');
+	if (!text.trim()) {
+		throw new Error('The model returned no text.');
+	}
+	if (message.stop_reason === 'max_tokens') {
+		console.warn(
+			'  Warning: output hit the token limit and may be truncated. Check the end of the file.',
+		);
+	}
+	return stripCodeFence(text);
+}
+
 function stripCodeFence(text) {
 	let result = text.trim();
 	if (result.startsWith('```')) {
@@ -275,12 +333,12 @@ async function generatePresentation(opts) {
 
 	const message = await client.messages.create({
 		model: MODEL,
-		max_tokens: 4096,
+		max_tokens: MAX_TOKENS,
 		system: SYSTEM_PROMPT,
 		messages: [{ role: 'user', content: userPrompt }],
 	});
 
-	const markdown = stripCodeFence(message.content[0].text);
+	const markdown = extractMarkdown(message);
 	writeOutputAndBuildHtml(markdown, opts.output);
 }
 
@@ -291,12 +349,12 @@ async function refinePresentation(opts) {
 
 	const message = await client.messages.create({
 		model: MODEL,
-		max_tokens: 8192,
+		max_tokens: MAX_TOKENS,
 		system: REFINE_PROMPT,
 		messages: [{ role: 'user', content: opts.input }],
 	});
 
-	const markdown = stripCodeFence(message.content[0].text);
+	const markdown = extractMarkdown(message);
 	writeOutputAndBuildHtml(markdown, opts.output);
 }
 
@@ -309,12 +367,12 @@ async function translatePresentation(opts) {
 
 	const message = await client.messages.create({
 		model: MODEL,
-		max_tokens: 8192,
+		max_tokens: MAX_TOKENS,
 		system: TRANSLATE_PROMPT,
 		messages: [{ role: 'user', content: userPrompt }],
 	});
 
-	const markdown = stripCodeFence(message.content[0].text);
+	const markdown = extractMarkdown(message);
 	writeOutputAndBuildHtml(markdown, opts.output);
 }
 

@@ -43,6 +43,8 @@ function run(args) {
     --watch, -w    Watch for changes and regenerate
     --offline      Download mermaid.js locally for offline use
     --pwa          Generate PWA files (manifest.json, sw.js)
+    --bundle       Single self-contained HTML file (CSS, JS, fonts, images
+                   and the Markdown source inlined; see anna unpack)
     --help, -h     Show this help
 
   Markdown format:
@@ -72,7 +74,12 @@ function run(args) {
 
   const watchMode = args.includes("--watch") || args.includes("-w");
   const offlineMode = args.includes("--offline");
-  const pwaMode = args.includes("--pwa");
+  const bundleMode = args.includes("--bundle");
+  let pwaMode = args.includes("--pwa");
+  if (bundleMode && pwaMode) {
+    console.warn("  Warning: --pwa is ignored with --bundle (a bundle is a single file).");
+    pwaMode = false;
+  }
   const fileArgs = args.filter((a) => !a.startsWith("-"));
   const inputFile = fileArgs[0];
   const outputFile = fileArgs[1] || inputFile.replace(/\.md$/, ".html");
@@ -85,13 +92,30 @@ function run(args) {
   const annaRoot = resolveAnnaRoot(outputFile);
 
   function doBuild() {
-    const html = build(inputFile, {
-      annaRoot,
-      offline: offlineMode,
-      pwa: pwaMode,
-    });
+    let html;
+    if (bundleMode) {
+      const { bundle, ANNA_ROOT_TOKEN } = require("./bundle");
+      const result = bundle(
+        build(inputFile, { annaRoot: ANNA_ROOT_TOKEN, offline: offlineMode }),
+        { inputFile },
+      );
+      html = result.html;
+      for (const w of result.warnings) console.warn(`  Warning: ${w}`);
+    } else {
+      html = build(inputFile, {
+        annaRoot,
+        offline: offlineMode,
+        pwa: pwaMode,
+      });
+    }
     fs.writeFileSync(outputFile, html, "utf-8");
-    console.log(`  \u2713 ${inputFile} \u2192 ${outputFile}`);
+    const size = bundleMode
+      ? ` (${(Buffer.byteLength(html) / 1024).toFixed(0)} KB, self-contained)`
+      : "";
+    console.log(`  \u2713 ${inputFile} \u2192 ${outputFile}${size}`);
+    if (bundleMode && !offlineMode && html.includes("cdn.jsdelivr.net/npm/mermaid")) {
+      console.log("    Note: Mermaid loads from the CDN. Add --offline to inline it (~4 MB).");
+    }
 
     if (pwaMode) {
       const raw = fs.readFileSync(inputFile, "utf-8");

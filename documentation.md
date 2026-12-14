@@ -33,6 +33,7 @@ Anna.js turns Markdown files into beautiful, interactive HTML presentations with
   - [Enhanced Console](#enhanced-console)
 - [Mermaid Diagrams](#mermaid-diagrams)
 - [Offline & PWA](#offline--pwa)
+- [Single-File Bundle](#single-file-bundle)
 - [Verify](#verify)
 - [Dev Server](#dev-server)
 - [Anna Live](#anna-live-1)
@@ -180,6 +181,7 @@ anna generate <input.md> [output.html] [options]
 | `--watch`, `-w` | Watch for changes and regenerate automatically |
 | `--offline` | Download and bundle Mermaid locally for offline use |
 | `--pwa` | Generate PWA files (`manifest.json`, `sw.js`) |
+| `--bundle` | Single self-contained HTML file with the Markdown source embedded (see [Single-File Bundle](#single-file-bundle)) |
 | `--help`, `-h` | Show help |
 
 **Examples:**
@@ -189,6 +191,7 @@ anna generate slides.md                        # → slides.html
 anna generate slides.md presentation.html      # custom output name
 anna generate slides.md --watch                # regenerate on save
 anna generate slides.md --offline --pwa        # full offline PWA
+anna generate slides.md --bundle               # one self-contained file
 ```
 
 **Shorthand:** You can omit the `generate` keyword:
@@ -929,6 +932,22 @@ The PWA manifest and `<meta name="theme-color">` use these values:
 | sky | `#f7fbfc` |
 
 ---
+
+## Single-File Bundle
+
+Package a presentation as one self-contained `.html` file — easy to email, AirDrop, attach to a calendar invite, or host anywhere:
+
+```bash
+anna generate slides.md --bundle            # one file, Mermaid from CDN
+anna generate slides.md --bundle --offline  # also inline Mermaid (~4 MB extra)
+anna unpack slides.html                     # recover slides.md from the bundle
+```
+
+`--bundle` inlines everything the presentation uses: CSS, JavaScript, plugins, local fonts (WOFF only), local images and background images, and the speaker view (press `S`). highlight.js is included only when the slides contain code. A deck without code blocks is about 0.4 MB; with code (syntax highlighting) about 1.1 MB; `--offline` adds about 4 MB for Mermaid.
+
+The original Markdown is embedded in the file, so whoever receives it can get the source back with `anna unpack` — byte for byte. `unpack` writes next to the HTML file using the original filename, and refuses to overwrite an existing file unless you pass `--force`.
+
+Not inlined: Google Fonts used by some themes (the slides fall back to a system font offline), Mermaid without `--offline`, Socket.IO for `anna live` widgets, and remote image URLs. Images in `anna unpack` output stay as references; the files themselves are only inside the HTML. `--pwa` is ignored with `--bundle`.
 
 ## Verify
 
