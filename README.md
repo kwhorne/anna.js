@@ -120,7 +120,7 @@ Speaker notes — press S to open.
 ---
 title: Title
 author: Name
-theme: league        # 12 themes available
+theme: league        # 11 themes available
 transition: slide    # slide, fade, convex, concave, zoom, none
 controls: true
 progress: true
