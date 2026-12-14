@@ -381,3 +381,68 @@ describe('components and code', () => {
 		}
 	});
 });
+
+describe('playground code reaches the browser as written', () => {
+	// What the playground plugin reads: the element's text, or its data attributes
+	const textOf = (html) =>
+		html
+			.replace(/<[^>]+>/g, '')
+			.replace(/&lt;/g, '<')
+			.replace(/&gt;/g, '>')
+			.replace(/&quot;/g, '"')
+			.replace(/&amp;/g, '&')
+			.trim();
+
+	function playgrounds(md) {
+		const input = path.join(__dirname, 'tmp-playground.md');
+		const output = path.join(__dirname, 'tmp-playground.html');
+		fs.writeFileSync(input, '---\ntitle: P\n---\n\n' + md);
+		try {
+			const html = generate(input, output);
+			return [...html.matchAll(/<div class="playground"([^>]*)>([\s\S]*?)<\/div>/g)].map((m) => ({
+				attrs: m[1],
+				text: textOf(m[2]),
+			}));
+		} finally {
+			fs.rmSync(input, { force: true });
+			fs.rmSync(output, { force: true });
+		}
+	}
+
+	it('keeps blank lines', () => {
+		const [pg] = playgrounds('```playground\nlet x = 1\n\nlet y = 2\n```\n');
+		assert.equal(pg.text, 'let x = 1\n\nlet y = 2');
+	});
+
+	it('keeps HTML tags in html playgrounds', () => {
+		const [pg] = playgrounds('```playground html\n<h1 style="color: coral">Hello!</h1>\n```\n');
+		assert.equal(pg.text, '<h1 style="color: coral">Hello!</h1>');
+	});
+
+	it('keeps HTML inside JavaScript strings, and step blocks', () => {
+		const [pg] = playgrounds('```playground step 1\nconst s = "<b>&amp;</b>";\n\nconsole.log(s);\n```\n');
+		assert.equal(pg.text, 'const s = "<b>&amp;</b>";\n\nconsole.log(s);');
+		assert.match(pg.attrs, /data-step="1"/);
+	});
+
+	it('keeps multi-file playgrounds intact across blank lines', () => {
+		const [pg] = playgrounds('```playground multi\n=== js\nlet a = 1;\n\nlet b = 2;\n=== html\n<p>x</p>\n```\n');
+		assert.match(pg.attrs, /data-js="let a = 1;\n\nlet b = 2;"/);
+		assert.match(pg.attrs, /data-html="&lt;p&gt;x&lt;\/p&gt;"/);
+	});
+
+	it('leaves the rest of the slide as Markdown', () => {
+		const input = path.join(__dirname, 'tmp-playground2.md');
+		const output = path.join(__dirname, 'tmp-playground2.html');
+		fs.writeFileSync(input, '---\ntitle: P\n---\n\n# Title\n\n```playground\nlet a;\n```\n\nSome **bold** text\n');
+		try {
+			const html = generate(input, output);
+			assert.match(html, /<h1>Title<\/h1>/);
+			assert.match(html, /<strong>bold<\/strong>/);
+			assert.doesNotMatch(html, /ANNAWIDGETPLACEHOLDER/);
+		} finally {
+			fs.rmSync(input, { force: true });
+			fs.rmSync(output, { force: true });
+		}
+	});
+});

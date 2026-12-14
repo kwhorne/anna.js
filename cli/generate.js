@@ -276,8 +276,18 @@ function parseSlides(content) {
   });
 }
 
+// Widgets whose content must reach the browser exactly as written are
+// kept out of marked(): it would end the HTML block at a blank line and
+// turn the rest of the code into paragraphs.
+const WIDGET_TOKEN = "ANNAWIDGETPLACEHOLDER";
+
 function parseSlide(md) {
   const slide = { content: "", notes: null, attrs: {} };
+  const widgets = [];
+  const keep = (html) => {
+    widgets.push(html);
+    return `\n\n${WIDGET_TOKEN}${widgets.length - 1}\n\n`;
+  };
 
   // Extract slide-level attributes: <!-- .slide: key="value" key2=value2 -->
   const attrMatch = md.match(/<!--\s*\.slide:\s*(.*?)\s*-->/);
@@ -335,7 +345,9 @@ function parseSlide(md) {
       const jsContent = esc(sections.js.trim());
       const htmlContent = esc(sections.html.trim());
       const cssContent = esc(sections.css.trim());
-      return `<div class="playground" data-lang="multi" data-js="${jsContent}" data-html="${htmlContent}" data-css="${cssContent}"></div>`;
+      return keep(
+        `<div class="playground" data-lang="multi" data-js="${jsContent}" data-html="${htmlContent}" data-css="${cssContent}"></div>`,
+      );
     },
   );
 
@@ -345,7 +357,9 @@ function parseSlide(md) {
     (_, step, group, content) => {
       const stepNum = step || "1";
       const groupAttr = group ? ` data-step-group="${group}"` : "";
-      return `<div class="playground" data-lang="javascript" data-step="${stepNum}"${groupAttr}>\n${content.trim()}\n</div>`;
+      return keep(
+        `<div class="playground" data-lang="javascript" data-step="${stepNum}"${groupAttr}>\n${esc(content.trim())}\n</div>`,
+      );
     },
   );
 
@@ -354,7 +368,9 @@ function parseSlide(md) {
     /```playground\s*(html|css|javascript)?\n([\s\S]*?)```/g,
     (_, lang, content) => {
       const language = lang || "javascript";
-      return `<div class="playground" data-lang="${language}">\n${content.trim()}\n</div>`;
+      return keep(
+        `<div class="playground" data-lang="${language}">\n${esc(content.trim())}\n</div>`,
+      );
     },
   );
 
@@ -407,7 +423,10 @@ function parseSlide(md) {
     },
   );
 
-  slide.content = marked(processed);
+  slide.content = marked(processed).replace(
+    new RegExp(`(?:<p>)?${WIDGET_TOKEN}(\\d+)(?:</p>)?`, "g"),
+    (_, i) => widgets[i],
+  );
 
   return slide;
 }
