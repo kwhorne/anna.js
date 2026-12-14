@@ -951,7 +951,7 @@ anna verify slides.md --json        # machine-readable output
 
 **Static checks** (no extra dependencies): JavaScript syntax in playgrounds, missing local images and slide backgrounds, unclosed code blocks, component blocks without `<!-- @end -->`, stray `@col`/`@vs`, unknown component names, `@use` without a matching `@component`, playground step numbering, polls without a question or with fewer than two options, and unknown theme or transition names.
 
-**Browser checks** (with `npm install puppeteer`): every JavaScript, HTML and multi-file playground runs in its own iframe, and uncaught errors, failed promises and errors in timers are reported. A playground that hangs for more than 5 seconds is reported by line. Every Mermaid diagram is parsed by Mermaid itself. `console.error()` in a playground is not counted as a failure. Mermaid needs network access unless it has been cached with `anna generate --offline`. With `puppeteer-core`, set `PUPPETEER_EXECUTABLE_PATH` to your Chrome.
+**Browser checks** (with `npm install puppeteer`): every JavaScript, HTML and multi-file playground runs in its own iframe, and uncaught errors, failed promises and errors in timers are reported. A playground that hangs for more than 5 seconds is reported by line. Every Mermaid diagram is parsed by Mermaid itself. `console.error()` in a playground is not counted as a failure. Mermaid needs network access unless it has been cached with `anna generate --offline`. Puppeteer is found in your project, next to Anna.js, or in the global npm folder (`npm install -g puppeteer`). With `puppeteer-core`, set `PUPPETEER_EXECUTABLE_PATH` to your Chrome.
 
 Exit code is `1` when errors are found (or warnings, with `--strict`), so it works as a CI step.
 

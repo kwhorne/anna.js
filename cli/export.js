@@ -50,11 +50,9 @@ function run(args) {
 }
 
 async function exportPdf(inputFile, outputPdf) {
-	// Load puppeteer
-	let puppeteer;
-	try {
-		puppeteer = require('puppeteer');
-	} catch {
+	// Load puppeteer (local, next to Anna.js, or global)
+	const puppeteer = require('./puppeteer').loadPuppeteer();
+	if (!puppeteer) {
 		console.error(`  Puppeteer is required for PDF export. Install it with:\n`);
 		console.error(`    npm install puppeteer\n`);
 		process.exit(1);
@@ -104,7 +102,7 @@ async function exportPdf(inputFile, outputPdf) {
 
 	console.log(`  Rendering presentation...`);
 
-	const browser = await puppeteer.launch({ headless: true });
+	const browser = await puppeteer.launch();
 	const page = await browser.newPage();
 
 	await page.goto(url, { waitUntil: 'networkidle0', timeout: 30000 });

@@ -100,11 +100,11 @@ describe('anna verify (static checks)', () => {
 		assert.equal(find(issues, /@comparison has no <!-- @vs -->/).length, 1);
 	});
 
-	it('warns that component markers inside code blocks are expanded anyway', () => {
-		const md = FM + '```markdown\n<!-- @columns -->\nx\n```\n';
-		const issues = check(md);
-		assert.equal(issues.length, 1);
-		assert.match(issues[0].message, /inside a code block is still expanded/);
+	it('ignores component markers and images inside code', () => {
+		const md =
+			FM +
+			'```markdown\n<!-- @columns -->\n![x](nope.png)\n```\n\nWrite `<!-- @end -->` and `![alt](missing.png)` like this.\n';
+		assert.deepEqual(check(md), []);
 	});
 
 	it('ignores separators and components inside code blocks', () => {

@@ -4,7 +4,7 @@
  * Static checks (always, no extra dependencies):
  *   - unclosed code fences
  *   - component blocks: missing <!-- @end -->, stray @col/@vs, unknown names,
- *     undefined @use templates, markers inside code blocks
+ *     undefined @use templates
  *   - local images and background images that do not exist
  *   - JavaScript syntax in playground blocks
  *   - playground step numbering, poll options, theme and transition names
@@ -22,6 +22,7 @@ const path = require("path");
 const vm = require("vm");
 const { pathToFileURL } = require("url");
 const matter = require("gray-matter");
+const { loadPuppeteer } = require("./puppeteer");
 
 const ANNA_DIR = path.resolve(__dirname, "..");
 const MERMAID_LOCAL_PATH = path.join(ANNA_DIR, "lib", "js", "mermaid.min.js");
@@ -130,7 +131,7 @@ async function verifyFiles(files, opts) {
       if (opts.browser === "required") throw new Error(note);
       for (const r of results) r.browser = { skipped: note };
     } else {
-      const browser = await puppeteer.launch(puppeteer.launchOptions);
+      const browser = await puppeteer.launch();
       try {
         for (const r of results) {
           r.browser = await browserChecks(browser, r.doc, opts);
@@ -190,6 +191,8 @@ function parseDocument(file) {
       masked.slice(0, unclosedAt) +
       masked.slice(unclosedAt).replace(/[^\n]/g, " ");
   }
+  // Inline code too, as the component processor does
+  masked = masked.replace(/``[^\n]+?``|`[^`\n]+`/g, (span) => " ".repeat(span.length));
 
   // Slide boundaries, as parseSlides() splits them
   const boundaries = [];
@@ -351,19 +354,6 @@ function checkComponents(doc, add) {
   const uses = [];
   let open = null;
   let m;
-
-  // Markers inside code blocks are still expanded by the generator
-  for (const b of doc.blocks) {
-    const inner = b.code.match(/<!--\s*@(columns|comparison|timeline|quote|stats|cards|image-text|icon-list|component|use)\b/);
-    if (inner) {
-      add(
-        "warning",
-        b.pos,
-        "component",
-        `"<!-- @${inner[1]}" inside a code block is still expanded by the generator, so the code will not show as written.`,
-      );
-    }
-  }
 
   while ((m = markerRe.exec(doc.masked)) !== null) {
     const name = m[1];
@@ -556,29 +546,6 @@ function checkJsSyntax(code, firstLine, block, add) {
 }
 
 // --- Browser checks ---
-
-function loadPuppeteer() {
-  const tryLoad = (name) => {
-    try {
-      return require(require.resolve(name, { paths: [process.cwd(), __dirname] }));
-    } catch {
-      return null;
-    }
-  };
-  const full = tryLoad("puppeteer");
-  if (full) return { launch: (o) => full.launch(o), launchOptions: { headless: true } };
-
-  const executablePath =
-    process.env.PUPPETEER_EXECUTABLE_PATH || process.env.CHROME_PATH;
-  const core = executablePath && tryLoad("puppeteer-core");
-  if (core) {
-    return {
-      launch: (o) => core.launch(o),
-      launchOptions: { headless: true, executablePath },
-    };
-  }
-  return null;
-}
 
 async function browserChecks(browser, doc, opts) {
   const issues = [];
