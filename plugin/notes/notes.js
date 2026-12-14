@@ -20,6 +20,11 @@ var AnnaNotes = (function() {
             return;
         }
 
+		// Single-file bundles (anna generate --bundle) embed notes.html
+		if( !notesFilePath && typeof window.AnnaNotesHTML === 'string' ) {
+			notesFilePath = URL.createObjectURL( new Blob( [ window.AnnaNotesHTML ], { type: 'text/html' } ) );
+		}
+
 		if( !notesFilePath ) {
 			var jsFileLocation = document.querySelector('script[src$="notes.js"]').src;  // this js file path
 			jsFileLocation = jsFileLocation.replace(/notes\.js(\?.*)?$/, '');   // the js folder path

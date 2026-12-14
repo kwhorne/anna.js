@@ -323,6 +323,22 @@ anna generate slides.md --offline --pwa   # full offline installable presentatio
 
 Combine both flags for a presentation that can be installed as a standalone app and works completely offline.
 
+## Single-File Bundle
+
+Package a presentation as one self-contained `.html` file — easy to email, AirDrop, attach to a calendar invite, or host anywhere:
+
+```bash
+anna generate slides.md --bundle            # one file, Mermaid from CDN
+anna generate slides.md --bundle --offline  # also inline Mermaid (~4 MB extra)
+anna unpack slides.html                     # recover slides.md from the bundle
+```
+
+`--bundle` inlines everything the presentation uses: CSS, JavaScript, plugins, local fonts (WOFF only), local images and background images, and the speaker view (press `S`). highlight.js is included only when the slides contain code. A deck without code blocks is about 0.4 MB; with code (syntax highlighting) about 1.1 MB; `--offline` adds about 4 MB for Mermaid.
+
+The original Markdown is embedded in the file, so whoever receives it can get the source back with `anna unpack` — byte for byte. `unpack` writes next to the HTML file using the original filename, and refuses to overwrite an existing file unless you pass `--force`.
+
+Not inlined: Google Fonts used by some themes (the slides fall back to a system font offline), Mermaid without `--offline`, Socket.IO for `anna live` widgets, and remote image URLs. Images in `anna unpack` output stay as references; the files themselves are only inside the HTML. `--pwa` is ignored with `--bundle`.
+
 ## Speaker View
 
 Press **S** for an enhanced speaker view:
