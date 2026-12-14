@@ -989,25 +989,31 @@
     renderConsoleOutput(result, consoleEl);
   }
 
+  /**
+   * Show a document in a sandboxed output iframe. The iframe has
+   * sandbox="allow-scripts" (no same-origin access), so its document
+   * cannot be written from here; srcdoc works with the sandbox.
+   */
+  function showInFrame(iframe, html) {
+    iframe.srcdoc = html;
+  }
+
   /** Run HTML in an iframe. */
   function runHTML(iframe, code) {
-    var doc = iframe.contentDocument || iframe.contentWindow.document;
-    doc.open();
-    doc.write(
+    showInFrame(
+      iframe,
       '<!doctype html><html><head><meta charset="utf-8">' +
         "<style>body{font-family:system-ui,sans-serif;margin:16px;}</style>" +
         "</head><body>" +
         code +
         "</body></html>",
     );
-    doc.close();
   }
 
   /** Run CSS in an iframe with sample HTML. */
   function runCSS(iframe, code) {
-    var doc = iframe.contentDocument || iframe.contentWindow.document;
-    doc.open();
-    doc.write(
+    showInFrame(
+      iframe,
       '<!doctype html><html><head><meta charset="utf-8">' +
         "<style>" +
         code +
@@ -1018,16 +1024,14 @@
         "<button>Button</button>" +
         "</body></html>",
     );
-    doc.close();
   }
 
   /** Run a multi-file playground (JS + HTML + CSS) in an iframe. */
   function runMulti(iframe, js, html, css) {
-    var doc = iframe.contentDocument || iframe.contentWindow.document;
     // Escape </script> inside user JS so the HTML parser doesn't close prematurely
     var safeJS = js.replace(/<\/script/gi, "<\\/script");
-    doc.open();
-    doc.write(
+    showInFrame(
+      iframe,
       '<!doctype html><html><head><meta charset="utf-8">' +
         "<style>body{font-family:system-ui,sans-serif;margin:16px;}" +
         css +
@@ -1039,7 +1043,6 @@
         "<\/script>" +
         "</body></html>",
     );
-    doc.close();
   }
 
   // ================================================================
