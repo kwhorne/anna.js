@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>Anna.js Live</title>
+		<link rel="stylesheet" href="/plugin/playground/playground.css">
+		<link rel="stylesheet" href="/plugin/live/audience.css">
+	</head>
+	<body>
+		<div class="audience-container">
+			<header class="audience-header">
+				<h1 id="deck-title">Anna.js Live</h1>
+				<div class="connection-status">
+					<span class="connection-dot" id="conn-dot"></span>
+					<span id="conn-text">Connecting…</span>
+				</div>
+			</header>
+			<div class="slide-indicator" id="slide-indicator"></div>
+			<main id="interactive-content">
+				<div class="empty-state">
+					<div class="emoji">🎬</div>
+					<p>Waiting for the presentation to begin…</p>
+				</div>
+			</main>
+		</div>
+
+		<nav class="reaction-bar" aria-label="Reactions">
+			<button class="reaction-btn" data-reaction="thumbsup" aria-label="Thumbs up">👍</button>
+			<button class="reaction-btn" data-reaction="clap" aria-label="Clap">👏</button>
+			<button class="reaction-btn" data-reaction="heart" aria-label="Heart">❤️</button>
+			<button class="reaction-btn" data-reaction="laugh" aria-label="Laugh">😂</button>
+			<button class="reaction-btn" data-reaction="think" aria-label="Thinking">🤔</button>
+			<button class="reaction-btn" data-reaction="surprise" aria-label="Surprised">😮</button>
+		</nav>
+
+		<script src="/socket.io/socket.io.js"></script>
+		<script src="/plugin/playground/playground.js"></script>
+		<script src="/plugin/live/audience.js"></script>
+	</body>
+</html>

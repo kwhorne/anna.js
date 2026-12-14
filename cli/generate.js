@@ -14,6 +14,7 @@
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
+const crypto = require("crypto");
 const matter = require("gray-matter");
 const { marked } = require("marked");
 
@@ -229,14 +230,35 @@ function downloadMermaid(callback) {
 function build(inputFile, opts = {}) {
   const annaRoot =
     opts.annaRoot || resolveAnnaRoot(inputFile.replace(/\.md$/, ".html"));
-  const raw = fs.readFileSync(inputFile, "utf-8");
-  const { data: config, content } = matter(raw);
-  const expanded = processComponents(content);
-  const slides = parseSlides(expanded);
+  const { config, slides } = parseFile(inputFile);
   return generateHTML(slides, config, annaRoot, {
     offline: opts.offline,
     pwa: opts.pwa,
   });
+}
+
+function parseFile(inputFile) {
+  const raw = fs.readFileSync(inputFile, "utf-8");
+  const { data: config, content } = matter(raw);
+  const expanded = processComponents(content);
+  return { config, slides: parseSlides(expanded) };
+}
+
+/**
+ * The interactive parts of each slide (polls, Q&A, playgrounds), with the
+ * same IDs the generated HTML uses. Used by `anna live` to show the
+ * audience what is on the current slide.
+ *
+ * @returns {{ config: object, slides: Array<{ h: number, v: number, items: object[] }> }}
+ */
+function parseDeck(inputFile) {
+  const { config, slides } = parseFile(inputFile);
+  const flat = [];
+  slides.forEach((slide, h) => {
+    const parts = slide.vertical || [slide];
+    parts.forEach((part, v) => flat.push({ h, v, items: part.items }));
+  });
+  return { config, slides: flat };
 }
 
 function resolveAnnaRoot(outputFile) {
@@ -262,6 +284,7 @@ function protectCodeBlocks(text) {
 
 function parseSlides(content) {
   const { text, restore } = protectCodeBlocks(content);
+  const ctx = { ids: new Map() };
 
   const horizontalSections = text.split(/\n---\n/);
 
@@ -269,10 +292,12 @@ function parseSlides(content) {
     const verticalParts = section.split(/\n--\n/);
 
     if (verticalParts.length === 1) {
-      return parseSlide(restore(verticalParts[0]));
+      return parseSlide(restore(verticalParts[0]), ctx);
     }
 
-    return { vertical: verticalParts.map((s) => parseSlide(restore(s))) };
+    return {
+      vertical: verticalParts.map((s) => parseSlide(restore(s), ctx)),
+    };
   });
 }
 
@@ -281,8 +306,21 @@ function parseSlides(content) {
 // turn the rest of the code into paragraphs.
 const WIDGET_TOKEN = "ANNAWIDGETPLACEHOLDER";
 
-function parseSlide(md) {
-  const slide = { content: "", notes: null, attrs: {} };
+/**
+ * An ID derived from the content, so it survives rebuilds (votes and
+ * workshop progress in `anna live` are kept when the file is edited).
+ * Identical blocks get -2, -3, ... in order of appearance.
+ */
+function stableId(ctx, prefix, text) {
+  const hash = crypto.createHash("sha1").update(text).digest("hex").slice(0, 8);
+  const base = `${prefix}-${hash}`;
+  const n = (ctx.ids.get(base) || 0) + 1;
+  ctx.ids.set(base, n);
+  return n === 1 ? base : `${base}-${n}`;
+}
+
+function parseSlide(md, ctx = { ids: new Map() }) {
+  const slide = { content: "", notes: null, attrs: {}, items: [] };
   const widgets = [];
   const keep = (html) => {
     widgets.push(html);
@@ -342,11 +380,15 @@ function parseSlide(md) {
         }
         sections[current] += line + "\n";
       }
-      const jsContent = esc(sections.js.trim());
-      const htmlContent = esc(sections.html.trim());
-      const cssContent = esc(sections.css.trim());
+      const parts = {
+        js: sections.js.trim(),
+        html: sections.html.trim(),
+        css: sections.css.trim(),
+      };
+      const id = stableId(ctx, "pg", "multi\n" + content);
+      slide.items.push({ type: "playground", id, lang: "multi", code: "", parts });
       return keep(
-        `<div class="playground" data-lang="multi" data-js="${jsContent}" data-html="${htmlContent}" data-css="${cssContent}"></div>`,
+        `<div class="playground" data-playground-id="${id}" data-lang="multi" data-js="${esc(parts.js)}" data-html="${esc(parts.html)}" data-css="${esc(parts.css)}"></div>`,
       );
     },
   );
@@ -356,9 +398,12 @@ function parseSlide(md) {
     /```playground\s+step\s*(\d+)?(?:\s+(\S+))?\n([\s\S]*?)```/g,
     (_, step, group, content) => {
       const stepNum = step || "1";
-      const groupAttr = group ? ` data-step-group="${group}"` : "";
+      const groupAttr = group ? ` data-step-group="${esc(group)}"` : "";
+      const code = content.trim();
+      const id = stableId(ctx, "pg", "javascript\n" + code);
+      slide.items.push({ type: "playground", id, lang: "javascript", code, step: parseInt(stepNum, 10) });
       return keep(
-        `<div class="playground" data-lang="javascript" data-step="${stepNum}"${groupAttr}>\n${esc(content.trim())}\n</div>`,
+        `<div class="playground" data-playground-id="${id}" data-lang="javascript" data-step="${stepNum}"${groupAttr}>\n${esc(code)}\n</div>`,
       );
     },
   );
@@ -368,8 +413,11 @@ function parseSlide(md) {
     /```playground\s*(html|css|javascript)?\n([\s\S]*?)```/g,
     (_, lang, content) => {
       const language = lang || "javascript";
+      const code = content.trim();
+      const id = stableId(ctx, "pg", language + "\n" + code);
+      slide.items.push({ type: "playground", id, lang: language, code });
       return keep(
-        `<div class="playground" data-lang="${language}">\n${esc(content.trim())}\n</div>`,
+        `<div class="playground" data-playground-id="${id}" data-lang="${language}">\n${esc(code)}\n</div>`,
       );
     },
   );
@@ -378,13 +426,14 @@ function parseSlide(md) {
   processed = processed.replace(
     /```poll(?:\s+([^\n]*?))?\n([\s\S]*?)```/g,
     (_, question, content) => {
-      const pollId = "poll-" + Math.random().toString(36).slice(2, 8);
       const q = (question || "").trim();
       const options = content
         .trim()
         .split("\n")
         .map((l) => l.replace(/^[-*]\s*/, "").trim())
         .filter((l) => l.length > 0);
+      const pollId = stableId(ctx, "poll", q + "\n" + options.join("\n"));
+      slide.items.push({ type: "poll", id: pollId, question: q, options });
       const optionsHTML = options
         .map(
           (o) =>
@@ -397,8 +446,10 @@ function parseSlide(md) {
 
   // Process ```qa code blocks into live Q&A widgets
   processed = processed.replace(/```qa(?:\s+([^\n]*?))?\n?```/g, (_, label) => {
-    const qaId = "qa-" + Math.random().toString(36).slice(2, 8);
-    const labelAttr = (label || "").trim()
+    const qaLabel = (label || "").trim();
+    const qaId = stableId(ctx, "qa", qaLabel);
+    slide.items.push({ type: "qa", id: qaId, label: qaLabel });
+    const labelAttr = qaLabel
       ? ` data-label="${esc(label.trim())}"`
       : "";
     return `<div class="live-qa" data-qa-id="${qaId}"${labelAttr}></div>`;
@@ -702,4 +753,4 @@ function esc(str) {
 
 // --- Exports ---
 
-module.exports = { run, build };
+module.exports = { run, build, parseDeck };

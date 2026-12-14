@@ -1330,6 +1330,23 @@
   }
 
   // ================================================================
+  //  Public API
+  // ================================================================
+
+  // Mount a playground element added after page load (used by the
+  // anna live audience page for the playground on the current slide).
+  window.AnnaPlayground = {
+    mount: function (el) {
+      var lang = (el.getAttribute("data-lang") || "javascript").toLowerCase();
+      if (lang === "multi") {
+        setupPlayground(el, lang, "", extractMultiContent(el), null);
+      } else {
+        setupPlayground(el, lang, el.textContent.trim(), null, null);
+      }
+    },
+  };
+
+  // ================================================================
   //  Anna.js Integration
   // ================================================================
 
