@@ -226,6 +226,33 @@ describe('anna live workshop mode', { timeout: 15000 }, () => {
 		p.close();
 	});
 
+	it('gives the speaker view the attendee count and earlier questions', async () => {
+		const a = await connectTo();
+		a.emit('qa-question', { qaId: 'qa-speaker', text: 'Asked before the reload', sessionId: 'att-5' });
+		await new Promise((r) => setTimeout(r, 200));
+
+		// A (re)loaded presenter page gets the count and the questions so far
+		const p = await connectTo();
+		const count = nextEvent(p, 'audience-count');
+		const questions = nextEvent(p, 'qa-questions');
+		p.emit('presenter-hello', { token });
+		const before = (await count).participants;
+		assert.equal(typeof before, 'number');
+		const q = await questions;
+		assert.equal(q.qaId, 'qa-speaker');
+		assert.equal(q.questions[0].text, 'Asked before the reload');
+		assert.equal(q.questions[0].voterIds, undefined);
+
+		let next = nextEvent(p, 'audience-count');
+		a.emit('audience-hello', { sessionId: 'att-5' });
+		assert.deepEqual(await next, { participants: before + 1 });
+
+		next = nextEvent(p, 'audience-count');
+		a.close();
+		assert.deepEqual(await next, { participants: before });
+		p.close();
+	});
+
 	it('ignores invalid workshop messages', async () => {
 		const p = await presenter();
 		const a = await connectTo();
@@ -251,7 +278,9 @@ describe('anna live workshop mode', { timeout: 15000 }, () => {
 		const leaked = nextEvent(spy, 'workshop-progress', 400);
 		a.emit('workshop-status', { playgroundId: pgId, status: 'done', sessionId: 'att-4' });
 		assert.equal(await leaked, null);
+		const leakedCount = nextEvent(spy, 'audience-count', 400);
 		a.close();
+		assert.equal(await leakedCount, null);
 		spy.close();
 	});
 });

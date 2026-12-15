@@ -4,8 +4,10 @@
 
 ### New
 - **`anna export --article`**: the presentation as one scrolling page to read. Every slide is a section, speaker notes become the text, playgrounds stay runnable and terminals type as they scroll into view. Works with `--bundle`.
+- **Live panel in the speaker view** with `anna live`: attendees connected, Done/Stuck progress for the playgrounds on the current slide, and all Q&A questions sorted by votes, with a ✓ to mark them answered. Only the presenter sees it.
 
 ### Fixed
+- With `anna live`, the slide previews in the speaker view moved the audience to their slide: attendees followed the "Next" preview, one slide ahead of the presenter.
 - A blank line between commands in a ```` ```terminal ```` block split the block into paragraphs: the next command ended up in the previous command's output. Terminal output with `<` or `&` was read as HTML.
 - Headings in the comparison and card components were dark on the dark card in light themes.
 

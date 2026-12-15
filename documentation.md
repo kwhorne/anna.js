@@ -1098,6 +1098,7 @@ When the presenter moves to a slide with a `playground`, the same code appears o
 - Attendees' code changes are kept when the presenter moves on and comes back. **↺ Reset code** returns to the code on the slide.
 - Fixing a typo in the Markdown during the workshop updates the code on attendees' screens right away. Votes and progress are kept, because polls, Q&A and playgrounds get IDs from their content.
 - Press **W** in the presenter view to hide or show the progress.
+- The speaker view (**S**) shows the same progress privately, with the number of connected attendees and the Q&A questions. See [Speaker View](#speaker-view).
 
 ### Emoji Reactions
 
@@ -1178,8 +1179,19 @@ Press **S** during a presentation (or add `?notes` to the URL) to open the speak
 - **Per-slide timing** — Real-time tracking of how long you spend on each slide
 - **Progress bar** — Shows slide X of Y
 - **Three layouts** — Default, Wide, and Notes-only modes
+- **Live panel** — With `anna live`, see below
 
 Timer state and layout preference persist in `localStorage` across sessions.
+
+### Live Panel (anna live)
+
+With [`anna live`](#anna-live), the speaker view gets an extra column that only you see — the audience and the main screen don't:
+
+- **Connected** — how many attendees have `/audience` open
+- **Workshop progress** — Done and Stuck for each playground on the current slide, as a bar and as `✓ 12 of 30 done · 🙋 3 stuck`
+- **Questions** — every Q&A question in the deck, open ones first, most votes first. New questions are highlighted for a few seconds. Press **✓** to mark one as answered (it moves down); press it again to undo. This is kept in the speaker view's `localStorage` and not sent anywhere.
+
+Reloading the presenter page or reopening the speaker view brings the questions back from the server. The previews in the speaker view show live results but don't change the slide for the audience.
 
 ### Communication
 
