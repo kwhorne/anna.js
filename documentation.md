@@ -258,7 +258,7 @@ anna live <input.md> [options]
 |-------|-------------|
 | `/` | Presenter view — full presentation with live plugin injected. Only served to this machine; other devices are redirected to `/audience` |
 | `/audience` | Audience view — mobile-friendly page with polls, Q&A, reactions, and the current slide's playground ([Workshop Mode](#workshop-mode)) |
-| `/qr` | QR code page for sharing the audience URL (uses this machine's LAN address) |
+| `/qr` | QR code page for sharing the audience URL (uses this machine's LAN address; the QR code is made locally, so it works without internet) |
 | `/api/state` | JSON endpoint with current server state |
 
 **How it works:**
@@ -2234,7 +2234,7 @@ anna/
 │   ├── search/                 # Text search across slides
 │   ├── terminal/               # Animated terminal widgets
 │   └── zoom-js/                # Click-to-zoom
-├── test/                       # Test suite (38 tests)
+├── test/                       # Test suite (node:test)
 ├── index.html                  # Demo presentation
 ├── demo.html                   # Feature demo
 ├── example.md                  # Example Markdown source
@@ -2277,7 +2277,7 @@ npm start                   # browser-sync with livereload
 ### Testing
 
 ```bash
-npm test                    # ESLint + 38 tests
+npm test                    # ESLint + tests
 npm run lint                # ESLint only
 ```
 

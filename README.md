@@ -14,8 +14,11 @@ npm install -g @kwhorne/anna.js
 anna init my-presentation          # scaffold a new project
 anna generate slides.md            # generate HTML from Markdown
 anna generate slides.md --watch    # regenerate on changes
+anna generate slides.md --bundle   # one self-contained HTML file to share
+anna unpack slides.html            # get the Markdown back from a bundle
+anna verify slides.md              # check playgrounds, diagrams, links
 anna serve slides.md               # dev server with live reload
-anna live slides.md                # live server with polls, Q&A, reactions
+anna live slides.md                # live server: polls, Q&A, reactions, workshop mode
 anna ai "Intro to Kubernetes"      # AI-generated presentation
 anna ai refine slides.md           # improve existing slides with AI
 anna ai translate slides.md --lang en  # translate to another language
@@ -245,7 +248,7 @@ Share the audience URL or QR code — attendees participate from their phones.
 |-------|-------------|
 | `/` | Presenter view (full presentation + live widgets) |
 | `/audience` | Audience view (mobile-friendly polls, Q&A, reactions, and the current slide's playground) |
-| `/qr` | QR code page for sharing |
+| `/qr` | QR code page for sharing (made locally, works without internet) |
 
 ### Live Polls
 
@@ -501,7 +504,7 @@ Define once, reuse anywhere:
 npm install
 npm run build     # compile SCSS + minify CSS/JS
 npm start         # dev server with livereload
-npm test          # lint + 38 tests
+npm test          # lint + tests
 ```
 
 ## Plugins
