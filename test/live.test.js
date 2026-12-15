@@ -377,6 +377,42 @@ describe('anna live workshop mode', { timeout: 15000 }, () => {
 			p.close();
 		});
 
+		it('relays laser positions from the remote to the presenter only', async () => {
+			const p = await presenter();
+			const { socket: r } = await remote();
+			const audience = await connectTo();
+
+			let pointer = nextEvent(p, 'pointer');
+			const audienceGot = nextEvent(audience, 'pointer', 400);
+			r.emit('remote-pointer', { x: 0.25, y: 0.75 });
+			assert.deepEqual(await pointer, { x: 0.25, y: 0.75 });
+			assert.equal(await audienceGot, null);
+
+			pointer = nextEvent(p, 'pointer');
+			r.emit('remote-pointer', { hide: true });
+			assert.deepEqual(await pointer, { hide: true });
+
+			// Out of range, not numbers, extra fields only
+			await new Promise((resolve) => setTimeout(resolve, 30));
+			pointer = nextEvent(p, 'pointer', 400);
+			r.emit('remote-pointer', { x: 1.5, y: 0.5 });
+			r.emit('remote-pointer', { x: -0.1, y: 0.5 });
+			r.emit('remote-pointer', { x: '0.5', y: 0.5 });
+			r.emit('remote-pointer', { x: null, y: 0.5 });
+			r.emit('remote-pointer', { hide: 'yes' });
+			assert.equal(await pointer, null);
+
+			// Not from a remote
+			pointer = nextEvent(p, 'pointer', 400);
+			audience.emit('remote-pointer', { x: 0.5, y: 0.5 });
+			audience.emit('remote-pointer', { hide: true });
+			assert.equal(await pointer, null);
+
+			r.close();
+			audience.close();
+			p.close();
+		});
+
 		it('tells the remote whether the presentation is open', async () => {
 			const { socket: r, status: initial } = await remote();
 			assert.deepEqual(initial, { presenter: false });

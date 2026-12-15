@@ -474,3 +474,26 @@
 }
 
 .live-workshop-has-stuck .live-workshop-text { opacity: 1; }
+
+/* Laser pointer from the phone remote (anna live) */
+.live-laser {
+	position: fixed;
+	left: 0;
+	top: 0;
+	width: 18px;
+	height: 18px;
+	margin: -9px 0 0 -9px;
+	border-radius: 50%;
+	background: #ff2d2d;
+	box-shadow: 0 0 10px 4px rgba(255, 45, 45, 0.6), 0 0 26px 10px rgba(255, 45, 45, 0.25);
+	pointer-events: none;
+	z-index: 2147483000;
+	opacity: 0;
+	transition: opacity 0.15s ease, left 0.05s linear, top 0.05s linear;
+}
+
+.live-laser.visible { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+	.live-laser { transition: opacity 0.15s ease; }
+}

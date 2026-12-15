@@ -1104,10 +1104,12 @@ When the presenter moves to a slide with a `playground`, the same code appears o
 
 ### Phone Remote
 
-Control the presentation from your phone: big ◀ ▶ buttons (or swipe), a black-screen toggle, your speaker notes for the current slide, the next slide's title, a timer and the clock — and the same live information as the speaker view: attendees connected, workshop progress and questions.
+Control the presentation from your phone: big ◀ ▶ buttons (or swipe), a black-screen toggle, a laser pointer, your speaker notes for the current slide, the next slide's title, a timer and the clock — and the same live information as the speaker view: attendees connected, workshop progress and questions.
 
 1. Press **S** for the speaker view, then **📱 Phone remote**.
 2. Scan the QR code with your phone on the same network.
+
+**Laser pointer:** tap **●** on the phone. A pad with the slide's shape appears: put your finger on it and a red dot shows at the same spot on the main screen, and follows your finger. Lift the finger and the dot goes away. Tap **●** again for your notes and swiping.
 
 - The link holds a secret made when `anna live` starts. Anyone with it can change your slides, so don't show the code on the main screen. It is in the URL fragment, which the browser never sends to the server, and the page takes it out of the address bar. The QR code is only served to the presenter's own machine (`/remote/qr`).
 - After a restart of `anna live` the old link stops working: scan again.

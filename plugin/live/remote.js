@@ -29,7 +29,7 @@
 	var connDot = $('conn-dot');
 	var connText = $('conn-text');
 	var banner = $('banner');
-	var buttons = [$('prev'), $('pause'), $('next-btn')];
+	var buttons = [$('prev'), $('pause'), $('laser'), $('next-btn')];
 
 	var slide = null;
 	var participants = 0;
@@ -103,6 +103,7 @@
 
 	function setControls(enabled) {
 		buttons.forEach(function (b) { b.disabled = !enabled; });
+		if (!enabled) setLaser(false);
 	}
 
 	// --- Controls ---
@@ -126,12 +127,92 @@
 		touchY = e.touches[0].clientY;
 	}, { passive: true });
 	document.addEventListener('touchend', function (e) {
-		if (touchX === null || buttons[2].disabled) return;
+		if (touchX === null || laserOn || $('next-btn').disabled) return;
 		var dx = e.changedTouches[0].clientX - touchX;
 		var dy = e.changedTouches[0].clientY - touchY;
 		touchX = null;
 		if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) send(dx < 0 ? 'next' : 'prev');
 	}, { passive: true });
+
+	// --- Laser pointer ---
+	// The pad has the slide's shape: where the finger is on the pad, the
+	// dot is on the slide. Positions go out at most every 30 ms, and again
+	// while the finger rests, so the dot doesn't time out on the screen.
+
+	var laserOn = false;
+	var padEl = $('pad');
+	var padSlide = $('pad-slide');
+	var padDot = $('pad-dot');
+	var laserBtn = $('laser');
+	var pointerId = null;
+	var lastPos = null;
+	var lastSent = 0;
+	var pending = null;
+	var keepAlive = null;
+
+	function setLaser(on) {
+		// Also called before this part has run (no token): nothing to do then
+		if (!!laserOn === on || !laserBtn) return;
+		laserOn = on;
+		laserBtn.setAttribute('aria-pressed', String(on));
+		padEl.hidden = !on;
+		if (!on) endPointer();
+	}
+
+	laserBtn.addEventListener('click', function () {
+		setLaser(!laserOn);
+		if (navigator.vibrate) navigator.vibrate(10);
+	});
+
+	function sendPosition() {
+		pending = null;
+		if (!lastPos || !socket.connected) return;
+		lastSent = Date.now();
+		socket.emit('remote-pointer', { x: lastPos.x, y: lastPos.y });
+	}
+
+	function track(e) {
+		var r = padSlide.getBoundingClientRect();
+		var x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+		var y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+		lastPos = { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
+		padDot.style.left = (x * 100) + '%';
+		padDot.style.top = (y * 100) + '%';
+		var wait = 30 - (Date.now() - lastSent);
+		if (wait <= 0) sendPosition();
+		else if (!pending) pending = setTimeout(sendPosition, wait);
+	}
+
+	function endPointer() {
+		if (pointerId === null) return;
+		pointerId = null;
+		lastPos = null;
+		clearTimeout(pending);
+		pending = null;
+		clearInterval(keepAlive);
+		padSlide.classList.remove('active');
+		if (socket.connected) socket.emit('remote-pointer', { hide: true });
+	}
+
+	padSlide.addEventListener('pointerdown', function (e) {
+		if (pointerId !== null) return;
+		pointerId = e.pointerId;
+		try { padSlide.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+		padSlide.classList.add('active');
+		track(e);
+		keepAlive = setInterval(function () { if (lastPos) sendPosition(); }, 700);
+		e.preventDefault();
+	});
+
+	padSlide.addEventListener('pointermove', function (e) {
+		if (e.pointerId === pointerId) track(e);
+	});
+
+	['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (type) {
+		padSlide.addEventListener(type, function (e) {
+			if (e.pointerId === pointerId) endPointer();
+		});
+	});
 
 	// --- Slide ---
 

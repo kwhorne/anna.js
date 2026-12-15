@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **Laser pointer in the phone remote**: tap ● for a pad with the slide's shape; a red dot follows your finger at the same spot on the main screen and goes away when you lift it.
+
 ## 1.4.0
 
 ### New

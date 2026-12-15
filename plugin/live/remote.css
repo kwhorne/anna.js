@@ -225,3 +225,65 @@ button.remote-timer { cursor: pointer; }
 .remote-btn-pause { flex: 0.7; font-size: 20px; }
 .remote-btn:active { transform: scale(0.97); }
 .remote-btn:disabled { opacity: 0.35; }
+
+/* --- Laser pointer --- */
+
+.remote-btn-laser { flex: 0.7; font-size: 22px; color: #ff5a5a; }
+.remote-btn-laser[aria-pressed="true"] { background: #ff2d2d; color: #fff; }
+
+.remote-pad {
+	position: fixed;
+	left: 0;
+	right: 0;
+	top: calc(45px + env(safe-area-inset-top));
+	bottom: calc(92px + env(safe-area-inset-bottom));
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 12px;
+	background: #16161e;
+}
+
+.remote-pad[hidden] { display: none; }
+
+/* Same shape as the slide (960 × 700), so a spot here is that spot there */
+.remote-pad-slide {
+	position: relative;
+	width: min(100%, (100vh - 180px) * 960 / 700);
+	aspect-ratio: 960 / 700;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 2px dashed #3b3d57;
+	border-radius: 10px;
+	background: #1a1b26;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+.remote-pad-hint {
+	color: #565f89;
+	font-size: 15px;
+	line-height: 1.5;
+	text-align: center;
+	pointer-events: none;
+}
+
+.remote-pad-dot {
+	position: absolute;
+	width: 16px;
+	height: 16px;
+	margin: -8px 0 0 -8px;
+	border-radius: 50%;
+	background: #ff2d2d;
+	box-shadow: 0 0 10px 3px rgba(255, 45, 45, 0.5);
+	pointer-events: none;
+	display: none;
+}
+
+.remote-pad-slide.active { border-color: #ff2d2d; }
+.remote-pad-slide.active .remote-pad-dot { display: block; }
+.remote-pad-slide.active .remote-pad-hint { visibility: hidden; }

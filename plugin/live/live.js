@@ -131,6 +131,7 @@
 				speaker.remoteQR = config.remoteQR || null;
 				Anna.addEventListener('slidechanged', postToSpeaker);
 				socket.on('remote-command', handleRemoteCommand);
+				socket.on('pointer', handlePointer);
 				syncSlides(config.token);
 				// Join the presenter room to receive workshop progress
 				var hello = function() { socket.emit('presenter-hello', { token: config.token }); };
@@ -218,6 +219,38 @@
 	// What the speaker view shows privately: how many are connected,
 	// progress on the current slide's playgrounds, and all questions.
 	var speaker = { enabled: false, remoteQR: null, participants: 0, progress: {}, questions: {} };
+
+	// Laser pointer from the phone remote: x and y from 0 to 1 on the slide.
+	// Hidden when the finger is lifted, or when nothing comes for a while.
+	var laser = null;
+	var laserTimer = null;
+
+	function handlePointer(data) {
+		if (!data) return;
+		if (data.hide) {
+			hideLaser();
+			return;
+		}
+		var slides = document.querySelector('.anna .slides');
+		if (!slides || typeof data.x !== 'number' || typeof data.y !== 'number') return;
+		var rect = slides.getBoundingClientRect();
+		if (!laser) {
+			laser = document.createElement('div');
+			laser.className = 'live-laser';
+			laser.setAttribute('aria-hidden', 'true');
+			document.body.appendChild(laser);
+		}
+		laser.style.left = (rect.left + data.x * rect.width) + 'px';
+		laser.style.top = (rect.top + data.y * rect.height) + 'px';
+		laser.classList.add('visible');
+		clearTimeout(laserTimer);
+		laserTimer = setTimeout(hideLaser, 1500);
+	}
+
+	function hideLaser() {
+		clearTimeout(laserTimer);
+		if (laser) laser.classList.remove('visible');
+	}
 
 	// From the phone remote, relayed by the server to the presenter only
 	function handleRemoteCommand(data) {
