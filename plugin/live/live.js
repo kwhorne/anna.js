@@ -32,6 +32,11 @@
 	var REACTION_EMOJIS = ['\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02', '\uD83C\uDF89', '\uD83E\uDD14'];
 	var SOCKETIO_CDN = 'https://cdn.socket.io/4.7.5/socket.io.min.js';
 
+	// The speaker view shows the presentation in preview frames (?receiver).
+	// They show live results too, but must not move the audience to their
+	// slide or act as the presenter.
+	var isReceiver = /(\?|&)receiver/i.test(window.location.search);
+
 	// --- Session ID ---
 
 	function getSessionId() {
@@ -116,7 +121,7 @@
 			if (err) return;
 
 			connectSocket(config.url);
-			if (config.mode === 'presenter' && config.token) {
+			if (config.mode === 'presenter' && config.token && !isReceiver) {
 				syncSlides(config.token);
 				// Join the presenter room to receive workshop progress
 				var hello = function() { socket.emit('presenter-hello', { token: config.token }); };
@@ -126,7 +131,7 @@
 			setupPolls();
 			setupQA();
 			injectReactionBar();
-			if (config.mode === 'presenter') setupWorkshopToggle();
+			if (config.mode === 'presenter' && !isReceiver) setupWorkshopToggle();
 		});
 	}
 
