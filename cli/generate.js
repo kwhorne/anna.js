@@ -349,9 +349,10 @@ function parseSlide(md, ctx = { ids: new Map() }) {
   // Process ```terminal code blocks into terminal widgets
   let processed = slideMarkdown.replace(
     /```terminal\n([\s\S]*?)```/g,
-    (_, content) => {
-      return `<div class="terminal" data-title="Terminal">\n${content.trim()}\n</div>`;
-    },
+    (_, content) =>
+      // Kept out of marked (blank lines between commands would become <p>)
+      // and escaped: the plugin reads the commands with textContent
+      keep(`<div class="terminal" data-title="Terminal">\n${esc(content.trim())}\n</div>`),
   );
 
   // Process ```mermaid code blocks into mermaid diagrams
