@@ -1,0 +1,227 @@
+/* Anna.js Live — phone remote */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+	background: #16161e;
+	color: #c0caf5;
+	font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	min-height: 100vh;
+	padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+button { font: inherit; color: inherit; }
+
+/* --- Header --- */
+
+.remote-header {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+	background: #16161e;
+	border-bottom: 1px solid #2a2b3d;
+	font-size: 14px;
+}
+
+.remote-conn { display: flex; align-items: center; gap: 8px; color: #787c99; }
+
+.remote-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: #565f89;
+}
+
+.remote-dot.connected { background: #9ece6a; }
+.remote-dot.error { background: #f7768e; }
+
+.remote-counter {
+	font-weight: 700;
+	color: #7aa2f7;
+	font-variant-numeric: tabular-nums;
+}
+
+.remote-banner {
+	margin: 12px 16px 0;
+	padding: 10px 12px;
+	border-radius: 8px;
+	background: rgba(224, 175, 104, 0.15);
+	color: #e0af68;
+	font-size: 14px;
+	line-height: 1.4;
+}
+
+.remote-banner.error { background: rgba(247, 118, 142, 0.15); color: #f7768e; }
+
+/* --- Main --- */
+
+.remote-main { padding: 16px; }
+
+.remote-title {
+	font-size: 24px;
+	line-height: 1.25;
+	color: #c0caf5;
+	overflow-wrap: anywhere;
+}
+
+.remote-title:empty::after { content: 'Untitled slide'; color: #565f89; }
+
+.remote-next {
+	margin-top: 4px;
+	font-size: 14px;
+	color: #787c99;
+}
+
+.remote-timers {
+	display: flex;
+	gap: 12px;
+	margin: 16px 0;
+}
+
+.remote-timer {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	padding: 10px 12px;
+	background: #1a1b26;
+	border: 1px solid #2a2b3d;
+	border-radius: 10px;
+	text-align: left;
+}
+
+button.remote-timer { cursor: pointer; }
+
+.remote-time {
+	font-family: 'SF Mono', Menlo, monospace;
+	font-size: 26px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.remote-label {
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.8px;
+	color: #565f89;
+	margin-bottom: 6px;
+}
+
+.remote-timer .remote-label { margin-bottom: 2px; }
+
+.remote-label-row { display: flex; justify-content: space-between; }
+
+.remote-count { color: #9ece6a; }
+
+.remote-section {
+	padding: 14px 0;
+	border-top: 1px solid #2a2b3d;
+}
+
+.remote-notes {
+	font-size: 18px;
+	line-height: 1.55;
+	color: #a9b1d6;
+	overflow-wrap: anywhere;
+}
+
+.remote-notes:empty::after { content: 'No notes for this slide'; color: #3b3d57; font-style: italic; }
+.remote-notes p + p { margin-top: 0.6em; }
+.remote-notes ul, .remote-notes ol { padding-left: 1.3em; margin: 0.4em 0; }
+.remote-notes code { background: #2a2b3d; padding: 1px 5px; border-radius: 3px; font-size: 0.9em; }
+.remote-notes a { color: #7aa2f7; }
+
+/* --- Workshop progress --- */
+
+.remote-exercise { margin-bottom: 14px; }
+
+.remote-exercise-name { font-size: 13px; color: #787c99; margin-bottom: 4px; }
+
+.remote-bar {
+	display: flex;
+	height: 10px;
+	background: #2a2b3d;
+	border-radius: 5px;
+	overflow: hidden;
+}
+
+.remote-bar-done { background: #9ece6a; transition: width 0.3s ease; }
+.remote-bar-stuck { background: #f7768e; transition: width 0.3s ease; }
+
+.remote-exercise-text { margin-top: 4px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.remote-exercise-text .stuck { color: #f7768e; font-weight: 600; }
+
+/* --- Questions --- */
+
+.remote-questions { list-style: none; }
+
+.remote-questions:empty::after { content: 'No questions yet'; color: #3b3d57; font-style: italic; font-size: 15px; }
+
+.remote-question {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	padding: 10px 0;
+	border-bottom: 1px solid #1a1b26;
+	font-size: 16px;
+	line-height: 1.4;
+}
+
+.remote-question-votes { min-width: 34px; color: #7aa2f7; font-weight: 600; font-variant-numeric: tabular-nums; }
+.remote-question-text { flex: 1; overflow-wrap: anywhere; }
+
+.remote-question-done {
+	min-width: 40px;
+	min-height: 32px;
+	background: none;
+	border: 1px solid #3b3d57;
+	border-radius: 6px;
+	color: #565f89;
+	cursor: pointer;
+}
+
+.remote-question.answered { opacity: 0.4; }
+.remote-question.answered .remote-question-text { text-decoration: line-through; }
+.remote-question.answered .remote-question-done { color: #9ece6a; }
+.remote-question.is-new { background: rgba(122, 162, 247, 0.15); }
+
+/* --- Controls --- */
+
+.remote-controls {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	display: flex;
+	gap: 10px;
+	padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+	background: #16161e;
+	border-top: 1px solid #2a2b3d;
+}
+
+.remote-btn {
+	flex: 1;
+	height: 72px;
+	border: 0;
+	border-radius: 14px;
+	background: #2a2b3d;
+	color: #c0caf5;
+	font-size: 26px;
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.remote-btn-next { flex: 2; background: #7aa2f7; color: #16161e; }
+.remote-btn-pause { flex: 0.7; font-size: 20px; }
+.remote-btn:active { transform: scale(0.97); }
+.remote-btn:disabled { opacity: 0.35; }

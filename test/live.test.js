@@ -146,7 +146,7 @@ describe('anna live workshop mode', { timeout: 15000 }, () => {
 		const md = path.join(dir, 'slides.md');
 		fs.writeFileSync(
 			md,
-			'---\ntitle: Workshop\n---\n\n```poll Pick one\n- A\n- B\n```\n\n---\n\n```playground\nlet x = 1;\n\nconsole.log(x);\n```\n',
+			'---\ntitle: Workshop\n---\n\n```poll Pick one\n- A\n- B\n```\n\n---\n\n## Exercise <1>\n\n```playground\nlet x = 1;\n\nconsole.log(x);\n```\n\nNote:\nSecret note for the presenter\n',
 			'utf-8',
 		);
 		server = spawn('node', [CLI, 'live', md, '--port', String(WPORT)], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -173,6 +173,13 @@ describe('anna live workshop mode', { timeout: 15000 }, () => {
 		assert.deepEqual(content.items[0].options, ['A', 'B']);
 		assert.deepEqual(content.items[0].results, {});
 		socket.close();
+	});
+
+	it('loads the live plugin once, also in a deck with polls', async () => {
+		const html = await (await fetch(WURL + '/')).text();
+		assert.equal(html.match(/plugin\/live\/live\.js/g).length, 1);
+		assert.equal(html.match(/plugin\/live\/live\.css/g).length, 1);
+		assert.equal(html.match(/socket\.io\/socket\.io\.js/g).length, 1);
 	});
 
 	it('uses the same IDs as the presenter HTML', async () => {
@@ -282,5 +289,105 @@ describe('anna live workshop mode', { timeout: 15000 }, () => {
 		a.close();
 		assert.equal(await leakedCount, null);
 		spy.close();
+	});
+	describe('phone remote', () => {
+		let remoteToken;
+
+		before(async () => {
+			const svg = await (await fetch(WURL + '/remote/qr')).text();
+			remoteToken = svg.match(/\/remote#([0-9a-f]+)/)[1];
+		});
+
+		async function remote() {
+			const socket = await connectTo();
+			const slide = nextEvent(socket, 'remote-slide');
+			const status = nextEvent(socket, 'remote-status');
+			socket.emit('remote-hello', { token: remoteToken });
+			return { socket, slide: await slide, status: await status };
+		}
+
+		it('serves the remote page, and its QR code only on this machine', async () => {
+			const page = await fetch(WURL + '/remote');
+			assert.equal(page.status, 200);
+			assert.match(await page.text(), /remote\.js/);
+			assert.notEqual(remoteToken, token);
+
+			const qr = await fetch(WURL + '/remote/qr');
+			assert.equal(qr.headers.get('content-type').split(';')[0], 'image/svg+xml');
+
+			const lan = Object.values(os.networkInterfaces()).flat()
+				.find((a) => a && a.family === 'IPv4' && !a.internal);
+			if (lan) {
+				const res = await fetch('http://' + lan.address + ':' + WPORT + '/remote/qr');
+				assert.equal(res.status, 403);
+				assert.doesNotMatch(await res.text(), /remote#/);
+			}
+		});
+
+		it('refuses a wrong token, and commands without one', async () => {
+			const p = await presenter();
+			const spy = await connectTo();
+			const denied = nextEvent(spy, 'remote-denied');
+			spy.emit('remote-hello', { token: token });
+			assert.notEqual(await denied, null);
+
+			const leaked = nextEvent(spy, 'remote-slide', 300);
+			const moved = nextEvent(p, 'remote-command', 400);
+			spy.emit('remote-command', { action: 'next' });
+			assert.equal(await moved, null);
+			assert.equal(await leaked, null);
+			spy.close();
+			p.close();
+		});
+
+		it('sends the slide with its notes, and relays commands to the presenter only', async () => {
+			const p = await presenter();
+			const { socket: r, slide } = await remote();
+			assert.equal(slide.index, 1);
+			assert.equal(slide.total, 2);
+			assert.equal(slide.next.title, 'Exercise <1>');
+
+			const audience = await connectTo();
+			let command = nextEvent(p, 'remote-command');
+			const audienceGot = nextEvent(audience, 'remote-command', 400);
+			r.emit('remote-command', { action: 'next' });
+			assert.deepEqual(await command, { action: 'next' });
+			assert.equal(await audienceGot, null);
+
+			command = nextEvent(p, 'remote-command', 400);
+			r.emit('remote-command', { action: 'eval' });
+			r.emit('remote-command', { action: '__proto__' });
+			assert.equal(await command, null);
+
+			// The presenter moves: the remote gets the notes, the audience does not
+			const next = nextEvent(r, 'remote-slide');
+			const content = nextEvent(audience, 'slide-content');
+			p.emit('slide-changed', { h: 1, v: 0, token });
+			const s2 = await next;
+			assert.equal(s2.index, 2);
+			assert.equal(s2.title, 'Exercise <1>');
+			assert.match(s2.notes, /Secret note for the presenter/);
+			assert.equal(s2.next, null);
+			assert.equal(s2.playgrounds.length, 1);
+			assert.doesNotMatch(JSON.stringify(await content), /Secret note/);
+
+			p.emit('slide-changed', { h: 0, v: 0, token });
+			r.close();
+			audience.close();
+			p.close();
+		});
+
+		it('tells the remote whether the presentation is open', async () => {
+			const { socket: r, status: initial } = await remote();
+			assert.deepEqual(initial, { presenter: false });
+			const p = await connectTo();
+			let status = nextEvent(r, 'remote-status');
+			p.emit('presenter-hello', { token });
+			assert.deepEqual(await status, { presenter: true });
+			status = nextEvent(r, 'remote-status');
+			p.close();
+			assert.deepEqual(await status, { presenter: false });
+			r.close();
+		});
 	});
 });

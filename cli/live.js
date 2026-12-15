@@ -36,6 +36,7 @@ const MAX_POLLS = 100;
 const MAX_QA_SESSIONS = 100;
 const MAX_AUDIENCE_SESSIONS = 5000;
 const WORKSHOP_STATUSES = new Set(['working', 'done', 'stuck']);
+const REMOTE_ACTIONS = new Set(['next', 'prev', 'pause']);
 
 // Allowed reactions: audience view sends a name, presenter plugin sends the emoji
 const REACTIONS = {
@@ -92,10 +93,17 @@ function run(args) {
 
 	const annaRoot = path.resolve(__dirname, '..');
 	const localURL = 'http://localhost:' + port;
-	const audienceURL = 'http://' + getLanAddress() + ':' + port + '/audience';
+	const lanAddress = getLanAddress();
+	const audienceURL = 'http://' + lanAddress + ':' + port + '/audience';
 
 	// Only the presenter page knows this token, so only it can change slides
 	const presenterToken = crypto.randomBytes(16).toString('hex');
+
+	// The phone remote has its own token. It is in the URL fragment, which
+	// the browser never sends to the server, and the QR code with it is only
+	// served to this machine (the speaker view shows it).
+	const remoteToken = crypto.randomBytes(16).toString('hex');
+	const remoteURL = 'http://' + lanAddress + ':' + port + '/remote#' + remoteToken;
 
 	// --- Server-side state ---
 
@@ -143,6 +151,21 @@ function run(args) {
 	// Audience view
 	app.get('/audience', (_req, res) => {
 		res.sendFile(path.join(annaRoot, 'plugin', 'live', 'audience.html'));
+	});
+
+	// Phone remote (needs the remote token, see /remote/qr)
+	app.get('/remote', (_req, res) => {
+		res.sendFile(path.join(annaRoot, 'plugin', 'live', 'remote.html'));
+	});
+
+	// QR code for the remote: contains the token, so only for this machine
+	app.get('/remote/qr', (req, res) => {
+		if (!isLoopback(req)) {
+			res.status(403).type('text').send('Only on the presenter\'s machine');
+			return;
+		}
+		res.set('Cache-Control', 'no-store');
+		res.type('image/svg+xml').send(qrSVG(remoteURL));
 	});
 
 	// QR code page
@@ -230,10 +253,41 @@ function run(args) {
 		for (const id of ids) target.emit('workshop-progress', progressFor(id));
 	}
 
-	/** Participants changed: the presenter's speaker view shows the count. */
+	// Private to the presenter: the presenter page and phone remotes
+	const PRIVATE = ['presenter', 'remote'];
+
+	/** Participants changed: the speaker view and the remote show the count. */
 	function audienceChanged() {
-		io.to('presenter').emit('audience-count', { participants: participants() });
-		sendProgress(io.to('presenter'), playgroundIds());
+		io.to(PRIVATE).emit('audience-count', { participants: participants() });
+		sendProgress(io.to(PRIVATE), playgroundIds());
+	}
+
+	/** The current slide for the phone remote, with its speaker notes. */
+	function remoteSlide() {
+		const { h, v } = state.currentSlide;
+		const slides = state.deck.slides;
+		const i = slides.findIndex((s) => s.h === h && s.v === v);
+		const slide = slides[i] || { title: '', notes: '', items: [] };
+		const next = i >= 0 ? slides[i + 1] : null;
+		return {
+			h,
+			v,
+			index: i + 1,
+			total: slides.length,
+			title: slide.title,
+			notes: slide.notes,
+			next: next ? { title: next.title } : null,
+			playgrounds: slide.items
+				.filter((item) => item.type === 'playground')
+				.map((item) => ({ id: item.id, lang: item.lang, step: item.step || null }))
+		};
+	}
+
+	// Presenter pages connected (the remote says when none is open)
+	const presenterSockets = new Set();
+
+	function remoteStatus() {
+		io.to('remote').emit('remote-status', { presenter: presenterSockets.size > 0 });
 	}
 
 	// --- Socket.IO event handlers ---
@@ -261,6 +315,8 @@ function run(args) {
 		on('presenter-hello', (data) => {
 			if (data.token !== presenterToken) return;
 			socket.join('presenter');
+			presenterSockets.add(socket.id);
+			remoteStatus();
 			// Everything the speaker view needs after a (re)load
 			socket.emit('audience-count', { participants: participants() });
 			sendProgress(socket, playgroundIds());
@@ -277,6 +333,32 @@ function run(args) {
 			socket.data.sessionId = data.sessionId;
 			state.audience.set(data.sessionId, (state.audience.get(data.sessionId) || 0) + 1);
 			if (!known) audienceChanged();
+		});
+
+		// --- Phone remote ---
+		on('remote-hello', (data) => {
+			if (data.token !== remoteToken) {
+				socket.emit('remote-denied');
+				return;
+			}
+			socket.data.remote = true;
+			socket.join('remote');
+			socket.emit('remote-slide', remoteSlide());
+			socket.emit('remote-status', { presenter: presenterSockets.size > 0 });
+			socket.emit('audience-count', { participants: participants() });
+			sendProgress(socket, playgroundIds());
+			for (const [qaId, qList] of state.questions) {
+				socket.emit('qa-questions', { qaId, questions: serializeQuestions(qList) });
+			}
+		});
+
+		on('remote-command', (data) => {
+			if (!socket.data.remote || !REMOTE_ACTIONS.has(data.action)) return;
+			io.to('presenter').emit('remote-command', { action: data.action });
+		});
+
+		socket.on('disconnect', () => {
+			if (presenterSockets.delete(socket.id)) remoteStatus();
 		});
 
 		socket.on('disconnect', () => {
@@ -306,7 +388,7 @@ function run(args) {
 			if (status === 'working') statuses.delete(sessionId);
 			else statuses.set(sessionId, status);
 
-			io.to('presenter').emit('workshop-progress', progressFor(playgroundId));
+			io.to(PRIVATE).emit('workshop-progress', progressFor(playgroundId));
 		});
 
 		// --- Poll vote ---
@@ -411,6 +493,7 @@ function run(args) {
 				state.currentSlide = { h: data.h, v: data.v };
 				socket.broadcast.emit('slide-changed', state.currentSlide);
 				socket.broadcast.emit('slide-content', slideContent());
+				io.to('remote').emit('remote-slide', remoteSlide());
 			}
 		});
 	});
@@ -422,6 +505,7 @@ function run(args) {
 		console.log('  ✓ Presenter:  ' + localURL);
 		console.log('  ✓ Audience:   ' + audienceURL);
 		console.log('  ✓ QR Code:    ' + localURL + '/qr');
+		console.log('  ✓ Remote:     speaker view (S) → 📱 Remote, or ' + localURL + '/remote/qr on this machine');
 		console.log('  ✓ Watching ' + inputFile + ' for changes\n');
 		console.log('  Share the audience URL with your audience!\n');
 
@@ -451,6 +535,7 @@ function run(args) {
 				// IDs come from the content, so votes and progress survive the
 				// rebuild; the audience gets the (possibly fixed) code right away
 				io.emit('slide-content', slideContent());
+				io.to('remote').emit('remote-slide', remoteSlide());
 				console.log('  ✓ Rebuilt ' + inputFile);
 			} catch (e) {
 				console.error('  Error: ' + e.message);
@@ -477,17 +562,20 @@ function run(args) {
 function buildPresenterHTML(inputFile, port, token) {
 	let html = build(inputFile, { annaRoot: '.' });
 
-	// Inject live plugin CSS and JS before </head>
-	const liveAssets = '\t\t<link rel="stylesheet" href="/plugin/live/live.css">\n'
+	// Inject live plugin CSS and JS before </head>. A deck with polls or
+	// Q&A already includes the plugin: loading it twice would make two
+	// presenters, each running every remote command.
+	const hasPlugin = /plugin\/live\/live\.js/.test(html);
+	const liveAssets = (hasPlugin ? '' : '\t\t<link rel="stylesheet" href="/plugin/live/live.css">\n')
 		+ '\t\t<script src="/socket.io/socket.io.js"></script>\n'
-		+ '\t\t<script src="/plugin/live/live.js"></script>\n';
+		+ (hasPlugin ? '' : '\t\t<script src="/plugin/live/live.js"></script>\n');
 
 	if (html.includes('</head>')) {
 		html = html.replace('</head>', liveAssets + '\t</head>');
 	}
 
 	// Inject live config into Anna.initialize() call
-	const liveConfig = 'live: { url: \'http://localhost:' + port + '\', mode: \'presenter\', token: \'' + token + '\' },\n\t\t\t\t';
+	const liveConfig = 'live: { url: \'http://localhost:' + port + '\', mode: \'presenter\', token: \'' + token + '\', remoteQR: \'/remote/qr\' },\n\t\t\t\t';
 	html = html.replace('Anna.initialize({', 'Anna.initialize({\n\t\t\t\t' + liveConfig);
 
 	return html;

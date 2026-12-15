@@ -22,6 +22,7 @@ const {
   hasComponentBlocks,
   esc,
   DARK_THEMES,
+  headingText,
 } = require("./generate");
 
 /**
@@ -139,19 +140,10 @@ function staticWidgets(slide) {
 
 function firstHeading(slides) {
   for (const slide of slides) {
-    const m = slide.content.match(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/);
-    if (m) return decodeEntities(m[1].replace(/<[^>]+>/g, "")).trim();
+    const text = headingText(slide.content);
+    if (text) return text;
   }
   return "";
-}
-
-function decodeEntities(s) {
-  return s
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&");
 }
 
 function slugify(text) {
