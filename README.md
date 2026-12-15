@@ -23,6 +23,7 @@ anna ai "Intro to Kubernetes"      # AI-generated presentation
 anna ai refine slides.md           # improve existing slides with AI
 anna ai translate slides.md --lang en  # translate to another language
 anna export slides.md              # export to PDF
+anna export slides.md --article    # a page to read: notes become the text
 ```
 
 ## Example
@@ -355,6 +356,20 @@ anna unpack slides.html                     # recover slides.md from the bundle
 The original Markdown is embedded in the file, so whoever receives it can get the source back with `anna unpack` — byte for byte. `unpack` writes next to the HTML file using the original filename, and refuses to overwrite an existing file unless you pass `--force`.
 
 Not inlined: Google Fonts used by some themes (the slides fall back to a system font offline), Mermaid without `--offline`, Socket.IO for `anna live` widgets, and remote image URLs. Images in `anna unpack` output stay as references; the files themselves are only inside the HTML. `--pwa` is ignored with `--bundle`.
+
+## Article Export
+
+Turn the same Markdown file into a page to read after the talk — a handout, a blog post, or course notes:
+
+```bash
+anna export slides.md --article                    # → slides.article.html
+anna export slides.md --article --bundle           # one self-contained file
+anna export slides.md --article notes.html         # custom output name
+```
+
+Every slide becomes a section of one scrolling page, and its speaker notes (`Note:`) become the text under it. Playgrounds stay runnable, terminals type their commands when they scroll into view, and code highlighting, Mermaid diagrams and components work as in the presentation. Vertical slides follow their parent. With four or more headings the page gets a table of contents; if the first slide has no `#` heading, the title and author from the frontmatter are used as the page header. Dark themes give a dark article, light themes a light one.
+
+Polls are shown as a list of options. Q&A needs `anna live` and is left out. Slide backgrounds are not used. `--bundle` works as for presentations (about 80 KB without code, about 0.7 MB with code highlighting), and `anna unpack` gets the Markdown back.
 
 ## Verify
 

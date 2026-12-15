@@ -590,15 +590,7 @@ function generateHTML(slides, config, annaRoot, extraOpts) {
 
   const p = annaRoot;
 
-  // Mermaid script block
-  let mermaidBlock = "";
-  if (useMermaid) {
-    if (offline) {
-      mermaidBlock = `\t\t<script src="${p}/lib/js/mermaid.min.js"></script>\n\t\t<script>mermaid.initialize({ startOnLoad: true, theme: '${mermaidTheme}' });</script>\n`;
-    } else {
-      mermaidBlock = `\t\t<script type="module">\n\t\t\timport mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';\n\t\t\tmermaid.initialize({ startOnLoad: true, theme: '${mermaidTheme}' });\n\t\t</script>\n`;
-    }
-  }
+  const mermaidBlock = useMermaid ? mermaidScript(p, offline, mermaidTheme) : "";
 
   // PWA head tags
   let pwaHead = "";
@@ -653,6 +645,14 @@ ${Object.entries(initOptions)
 }
 
 // --- PWA Generation ---
+
+/** The <script> that loads and starts Mermaid (local with --offline, else the CDN). */
+function mermaidScript(p, offline, mermaidTheme) {
+  if (offline) {
+    return `\t\t<script src="${p}/lib/js/mermaid.min.js"></script>\n\t\t<script>mermaid.initialize({ startOnLoad: true, theme: '${mermaidTheme}' });</script>\n`;
+  }
+  return `\t\t<script type="module">\n\t\t\timport mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';\n\t\t\tmermaid.initialize({ startOnLoad: true, theme: '${mermaidTheme}' });\n\t\t</script>\n`;
+}
 
 function generateManifest(config, theme) {
   const title = config.title || "Anna.js Presentation";
@@ -755,4 +755,18 @@ function esc(str) {
 
 // --- Exports ---
 
-module.exports = { run, build, parseDeck };
+module.exports = {
+  run,
+  build,
+  parseDeck,
+  parseFile,
+  resolveAnnaRoot,
+  mermaidScript,
+  downloadMermaid,
+  hasTerminalBlocks,
+  hasMermaidBlocks,
+  hasPlaygroundBlocks,
+  hasComponentBlocks,
+  esc,
+  DARK_THEMES,
+};

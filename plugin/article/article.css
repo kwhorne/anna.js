@@ -1,0 +1,284 @@
+/* Anna.js article — the presentation as a page to read (anna export --article) */
+
+.anna-article {
+	--article-bg: #ffffff;
+	--article-text: #1f2328;
+	--article-muted: #59636e;
+	--article-accent: #0b5fff;
+	--article-border: #d8dee4;
+	--article-surface: #f4f6f8;
+	--article-code-bg: #272822;
+
+	margin: 0;
+	background: var(--article-bg);
+	color: var(--article-text);
+	font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	font-size: 18px;
+	line-height: 1.65;
+	-webkit-font-smoothing: antialiased;
+}
+
+.anna-article.article-dark {
+	--article-bg: #16171d;
+	--article-text: #e6e6ea;
+	--article-muted: #a0a3b1;
+	--article-accent: #8ab4ff;
+	--article-border: #2c2e38;
+	--article-surface: #1f2029;
+}
+
+.anna-article *,
+.anna-article *::before,
+.anna-article *::after {
+	box-sizing: border-box;
+}
+
+.anna-article main {
+	max-width: 46rem;
+	margin: 0 auto;
+	padding: 3rem 1.5rem 5rem;
+}
+
+/* Each slide is a section of the article */
+
+.anna-article .slides > section {
+	padding: 2.5rem 0;
+	border-top: 1px solid var(--article-border);
+}
+
+.anna-article .slides > section:first-child {
+	border-top: none;
+	padding-top: 0;
+}
+
+.anna-article h1,
+.anna-article h2,
+.anna-article h3,
+.anna-article h4 {
+	line-height: 1.25;
+	margin: 0 0 0.75rem;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+	text-transform: none;
+}
+
+.anna-article h1 { font-size: 2.4rem; }
+.anna-article h2 { font-size: 1.75rem; }
+.anna-article h3 { font-size: 1.3rem; margin-top: 1.5rem; }
+.anna-article h4 { font-size: 1.1rem; margin-top: 1.25rem; }
+
+.anna-article p,
+.anna-article ul,
+.anna-article ol,
+.anna-article blockquote,
+.anna-article table,
+.anna-article figure,
+.anna-article pre {
+	margin: 0 0 1.1rem;
+}
+
+.anna-article ul,
+.anna-article ol {
+	padding-left: 1.4rem;
+}
+
+.anna-article li + li {
+	margin-top: 0.3rem;
+}
+
+.anna-article a {
+	color: var(--article-accent);
+}
+
+.anna-article img,
+.anna-article video {
+	max-width: 100%;
+	height: auto;
+	border-radius: 6px;
+}
+
+.anna-article blockquote {
+	margin-left: 0;
+	padding: 0.25rem 1.25rem;
+	border-left: 4px solid var(--article-border);
+	color: var(--article-muted);
+}
+
+.anna-article table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.95rem;
+}
+
+.anna-article th,
+.anna-article td {
+	padding: 0.5rem 0.75rem;
+	border-bottom: 1px solid var(--article-border);
+	text-align: left;
+}
+
+.anna-article hr {
+	border: none;
+	border-top: 1px solid var(--article-border);
+	margin: 2rem 0;
+}
+
+/* Code */
+
+.anna-article code {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 0.88em;
+}
+
+.anna-article :not(pre) > code {
+	padding: 0.1em 0.35em;
+	border-radius: 4px;
+	background: var(--article-surface);
+}
+
+.anna-article pre {
+	overflow-x: auto;
+	border-radius: 8px;
+	background: var(--article-code-bg);
+	color: #f8f8f2;
+}
+
+.anna-article pre > code {
+	display: block;
+	padding: 1rem 1.25rem;
+	font-size: 0.85rem;
+	line-height: 1.55;
+	background: none;
+}
+
+/* Header and contents */
+
+.anna-article .article-header {
+	margin-bottom: 2.5rem;
+}
+
+.anna-article .article-author {
+	color: var(--article-muted);
+	margin: 0;
+}
+
+.anna-article .article-toc {
+	margin: 0 0 1rem;
+	padding: 1.25rem 1.5rem;
+	border-radius: 8px;
+	background: var(--article-surface);
+}
+
+.anna-article .article-toc h2 {
+	font-size: 0.85rem;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--article-muted);
+	margin: 0 0 0.5rem;
+}
+
+.anna-article .article-toc ol {
+	margin: 0;
+	columns: 2;
+	column-gap: 2rem;
+}
+
+.anna-article .article-toc li {
+	break-inside: avoid;
+}
+
+/* Speaker notes are the text of the article */
+
+.anna-article .article-notes {
+	margin-top: 1.25rem;
+}
+
+/* Polls, shown as a list */
+
+.anna-article .article-poll {
+	padding: 1rem 1.25rem;
+	border: 1px solid var(--article-border);
+	border-radius: 8px;
+}
+
+.anna-article .article-poll figcaption {
+	font-weight: 600;
+	margin-bottom: 0.5rem;
+}
+
+.anna-article .article-poll figcaption::before {
+	content: "Poll: ";
+	color: var(--article-muted);
+	font-weight: 400;
+}
+
+.anna-article .article-poll ul {
+	margin: 0;
+}
+
+/* Presentation widgets at reading size */
+
+.anna-article .playground-widget,
+.anna-article .terminal-widget {
+	font-size: 0.95rem;
+	max-width: 100%;
+	margin: 1.5rem 0;
+}
+
+.anna-article .playground-widget {
+	max-height: none;
+}
+
+/* Code above output: let the editor grow with the code */
+.anna-article .playground-widget[data-lang="html"],
+.anna-article .playground-widget[data-lang="css"] {
+	grid-template-rows: auto auto minmax(220px, auto) auto;
+}
+
+/* Widgets bring their own <pre> styling */
+.anna-article .terminal-widget pre,
+.anna-article .playground-widget pre {
+	margin: 0;
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	overflow: visible;
+}
+
+.anna-article pre.mermaid {
+	background: none;
+	overflow: visible;
+}
+
+.anna-article .terminal-body {
+	min-height: 3.5em;
+}
+
+/* A terminal types its commands when it scrolls into view */
+.anna-article .terminal-group:not([data-typed]) {
+	display: none;
+}
+
+.anna-article .mermaid svg {
+	max-width: 100%;
+}
+
+@media (max-width: 640px) {
+	.anna-article { font-size: 17px; }
+	.anna-article main { padding: 2rem 1.1rem 4rem; }
+	.anna-article h1 { font-size: 1.9rem; }
+	.anna-article h2 { font-size: 1.45rem; }
+	.anna-article .article-toc ol { columns: 1; }
+	.anna-article .playground-widget,
+	.anna-article .playground-widget[data-lang] {
+		grid-template-columns: 1fr;
+		grid-template-rows: auto auto minmax(200px, auto) auto;
+	}
+}
+
+@media print {
+	.anna-article { font-size: 11pt; background: #fff; color: #000; }
+	.anna-article main { max-width: none; padding: 0; }
+	.anna-article .slides > section { break-inside: avoid-page; }
+	.anna-article .playground-run { display: none; }
+}

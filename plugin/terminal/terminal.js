@@ -288,6 +288,54 @@
 
 	// --- Boot ---
 
+	// --- Without a presentation (anna export --article) ---
+
+	// Type every command of a terminal, one after the other, when it
+	// scrolls into view. With reduced motion, show everything at once.
+	function startStandalone() {
+		init();
+		var widgets = document.querySelectorAll('.terminal-widget');
+		var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		function play(widget) {
+			var groups = widget.querySelectorAll('.terminal-group');
+			var i = 0;
+			(function next() {
+				if (i >= groups.length) return;
+				var group = groups[i++];
+				group.classList.add('visible'); // fragments are shown by Anna in a presentation
+				group.setAttribute('data-typed', 'true');
+				typeCommand(group, function() { setTimeout(next, 400); });
+			})();
+		}
+
+		function showAll() {
+			cancelAnimations();
+			var all = document.querySelectorAll('.terminal-widget .terminal-group');
+			for (var i = 0; i < all.length; i++) {
+				all[i].classList.add('visible');
+				showInstant(all[i]);
+			}
+		}
+
+		// A printed article shows every command and its output
+		window.addEventListener('beforeprint', showAll);
+
+		if (reduceMotion || !('IntersectionObserver' in window)) {
+			showAll();
+			return;
+		}
+
+		var observer = new IntersectionObserver(function(entries) {
+			entries.forEach(function(entry) {
+				if (!entry.isIntersecting) return;
+				observer.unobserve(entry.target);
+				play(entry.target);
+			});
+		}, { threshold: 0.4 });
+		for (var w = 0; w < widgets.length; w++) observer.observe(widgets[w]);
+	}
+
 	if (typeof Anna !== 'undefined') {
 		hookIntoAnna();
 	} else {
@@ -295,6 +343,8 @@
 		document.addEventListener('DOMContentLoaded', function() {
 			if (typeof Anna !== 'undefined') {
 				hookIntoAnna();
+			} else {
+				startStandalone();
 			}
 		});
 	}

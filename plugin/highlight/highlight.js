@@ -161,7 +161,8 @@ c:[{cN:"comment",b:/\(\*/,e:/\*\)/},e.ASM,e.QSM,e.CNM,{b:/\{/,e:/\}/,i:/:/}]}});
 		}
 	}
 
-	Anna.registerPlugin( 'highlight', AnnaHighlight );
+	// Outside a presentation (anna export --article) there is no Anna to register with
+	if( typeof Anna !== 'undefined' ) Anna.registerPlugin( 'highlight', AnnaHighlight );
 
 	return AnnaHighlight;
 
