@@ -14,16 +14,21 @@ const http = require('http');
 function run(args) {
 	if (args.includes('--help') || args.includes('-h') || args.length === 0) {
 		console.log(`
-  Anna.js Export — Export presentation to PDF
+  Anna.js Export — Export a presentation to PDF or as an article
 
   Usage:
     anna export <input.md> [output.pdf]
     anna export <input.html> [output.pdf]
+    anna export <input.md> --article [output.html]
 
   Options:
+    --article     One scrolling page to read: every slide is a section,
+                  speaker notes become the text, playgrounds stay runnable
+    --bundle      With --article: one self-contained HTML file
+    --offline     With --article: use the local copy of Mermaid
     --help, -h    Show this help
 
-  Requirements:
+  PDF export requires Puppeteer:
     npm install puppeteer
 
   The presentation is rendered using Anna.js print-pdf mode
@@ -34,6 +39,18 @@ function run(args) {
 
 	const fileArgs = args.filter(a => !a.startsWith('-'));
 	const inputFile = path.resolve(fileArgs[0]);
+
+	if (args.includes('--article')) {
+		if (!fs.existsSync(inputFile)) {
+			console.error(`  Error: File not found: ${inputFile}`);
+			process.exit(1);
+		}
+		require('./article').runArticle(inputFile, fileArgs[1], {
+			bundle: args.includes('--bundle'),
+			offline: args.includes('--offline'),
+		});
+		return;
+	}
 	const outputPdf = fileArgs[1]
 		? path.resolve(fileArgs[1])
 		: inputFile.replace(/\.(md|html)$/, '.pdf');

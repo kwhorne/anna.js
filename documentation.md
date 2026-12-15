@@ -41,6 +41,7 @@ Anna.js turns Markdown files into beautiful, interactive HTML presentations with
   - [Live Q&A](#live-qa)
   - [Emoji Reactions](#emoji-reactions)
 - [PDF Export](#pdf-export)
+- [Article Export](#article-export)
 - [Speaker View](#speaker-view)
 - [Embed Mode](#embed-mode)
   - [anna-slide Element](#anna-slide-element)
@@ -291,15 +292,19 @@ anna live slides.md --open        # auto-opens browser
 
 ### anna export
 
-Export a presentation to PDF using Puppeteer.
+Export a presentation to PDF using Puppeteer, or as an article to read ([Article Export](#article-export)).
 
 ```bash
 anna export <input.md|input.html> [output.pdf]
+anna export <input.md> --article [output.html]
 ```
 
 | Option | Description |
 |--------|-------------|
 | `[output.pdf]` | Output filename. Defaults to `<input>.pdf`. |
+| `--article` | One scrolling page: every slide is a section, speaker notes become the text. Defaults to `<input>.article.html`. No Puppeteer needed. |
+| `--bundle` | With `--article`: one self-contained HTML file |
+| `--offline` | With `--article`: use the local copy of Mermaid (downloaded if missing) |
 | `--help`, `-h` | Show help |
 
 **Requirements:** Install Puppeteer first:
@@ -1145,6 +1150,20 @@ npm install puppeteer
 Puppeteer is not bundled with Anna.js — it's loaded lazily with a helpful error message if missing.
 
 ---
+
+## Article Export
+
+Turn the same Markdown file into a page to read after the talk — a handout, a blog post, or course notes:
+
+```bash
+anna export slides.md --article                    # → slides.article.html
+anna export slides.md --article --bundle           # one self-contained file
+anna export slides.md --article notes.html         # custom output name
+```
+
+Every slide becomes a section of one scrolling page, and its speaker notes (`Note:`) become the text under it. Playgrounds stay runnable, terminals type their commands when they scroll into view, and code highlighting, Mermaid diagrams and components work as in the presentation. Vertical slides follow their parent. With four or more headings the page gets a table of contents; if the first slide has no `#` heading, the title and author from the frontmatter are used as the page header. Dark themes give a dark article, light themes a light one.
+
+Polls are shown as a list of options. Q&A needs `anna live` and is left out. Slide backgrounds are not used. `--bundle` works as for presentations (about 80 KB without code, about 0.7 MB with code highlighting), and `anna unpack` gets the Markdown back.
 
 ## Speaker View
 

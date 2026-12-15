@@ -114,6 +114,18 @@ describe('anna generate', () => {
 		assert.match(html, /plugin\/terminal\/terminal\.js/);
 	});
 
+	it('passes terminal blocks to the plugin as written', () => {
+		const md = '---\ntitle: Term\n---\n\n```terminal\n$ npm install\nadded 42 packages\n\n$ docker ps\n<none>   a & b\n\n$ ls\n```\n';
+		const input = writeMd('terminal-blank.md', md);
+		const html = generate(input, path.join(TMP, 'terminal-blank.html'));
+		const block = html.match(/<div class="terminal"[^>]*>\n([\s\S]*?)\n<\/div>/)[1];
+
+		// No markup from marked: the plugin reads textContent
+		assert.doesNotMatch(block, /<p>|<\/p>/);
+		const text = block.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+		assert.equal(text, '$ npm install\nadded 42 packages\n\n$ docker ps\n<none>   a & b\n\n$ ls');
+	});
+
 	it('converts ```mermaid blocks to mermaid diagrams', () => {
 		const md = '---\ntitle: Merm\n---\n\n```mermaid\ngraph LR\n    A --> B\n```\n';
 		const input = writeMd('mermaid.md', md);

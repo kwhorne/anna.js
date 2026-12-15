@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **`anna export --article`**: the presentation as one scrolling page to read. Every slide is a section, speaker notes become the text, playgrounds stay runnable and terminals type as they scroll into view. Works with `--bundle`.
+
+### Fixed
+- A blank line between commands in a ```` ```terminal ```` block split the block into paragraphs: the next command ended up in the previous command's output. Terminal output with `<` or `&` was read as HTML.
+- Headings in the comparison and card components were dark on the dark card in light themes.
+
 ## 1.2.0
 
 ### New
