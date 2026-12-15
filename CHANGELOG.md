@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 ### New
 - **`anna export --article`**: the presentation as one scrolling page to read. Every slide is a section, speaker notes become the text, playgrounds stay runnable and terminals type as they scroll into view. Works with `--bundle`.

@@ -1309,7 +1309,7 @@
                     <div class="feature-card fade-in-up">
                         <span class="feature-icon">🧑‍🏫</span>
                         <h3>Workshop Mode</h3>
-                        <p>Attendees get the code on their own device and tell you when they are done or stuck.</p>
+                        <p>Attendees get the code on their own device and tell you when they are done or stuck. The speaker view shows the progress and their questions.</p>
                     </div>
                     <div class="feature-card fade-in-up">
                         <span class="feature-icon">📱</span>
@@ -1339,7 +1339,7 @@
                     <div class="feature-card fade-in-up">
                         <span class="feature-icon">📤</span>
                         <h3>Export</h3>
-                        <p>PDF export with faithful rendering.</p>
+                        <p>PDF, or an article to read: speaker notes become the text, playgrounds stay runnable.</p>
                     </div>
                     <div class="feature-card fade-in-up">
                         <span class="feature-icon">📦</span>
@@ -1454,6 +1454,9 @@
 <span class="term-blank"></span>
 <span class="term-prompt">$</span> <span class="term-cmd">anna generate</span> <span class="term-arg">slides.md</span> <span class="term-flag">--bundle</span>
   <span class="term-success">✓</span> slides.md → slides.html (360 KB, self-contained)
+<span class="term-blank"></span>
+<span class="term-prompt">$</span> <span class="term-cmd">anna export</span> <span class="term-arg">slides.md</span> <span class="term-flag">--article</span>
+  <span class="term-success">✓</span> slides.md → slides.article.html
 <span class="term-blank"></span>
 <span class="term-prompt">$</span> <span class="term-cmd">anna live</span> <span class="term-arg">slides.md</span>
   <span class="term-success">✓</span> Presenter:  <span class="term-url">http://localhost:4000</span>
