@@ -85,6 +85,13 @@
     color: #f7768e;
 }
 
+/* Headings inside the dark cards: light in every theme (a light theme's
+   dark heading color would be unreadable on the card) */
+.anna .slides section .anna-comparison-side :is(h1, h2, h3, h4, h5, h6),
+.anna .slides section .anna-card :is(h1, h2, h3, h4, h5, h6) {
+    color: #c0caf5;
+}
+
 .anna .slides section .anna-comparison-side ul,
 .anna .slides section .anna-comparison-side ol {
     margin: 0;
