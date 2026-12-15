@@ -103,6 +103,7 @@
 			socket.on('qa-questions', handleQAQuestions);
 			socket.on('reaction-burst', handleReactionBurst);
 			socket.on('workshop-progress', handleWorkshopProgress);
+			socket.on('audience-count', handleAudienceCount);
 		} catch (e) {
 			console.warn('[Anna Live] Could not connect to server:', e.message);
 			socket = null;
@@ -122,6 +123,8 @@
 
 			connectSocket(config.url);
 			if (config.mode === 'presenter' && config.token && !isReceiver) {
+				speaker.enabled = true;
+				Anna.addEventListener('slidechanged', postToSpeaker);
 				syncSlides(config.token);
 				// Join the presenter room to receive workshop progress
 				var hello = function() { socket.emit('presenter-hello', { token: config.token }); };
@@ -159,6 +162,9 @@
 
 	function handleWorkshopProgress(data) {
 		if (!data || !data.playgroundId) return;
+		speaker.progress[data.playgroundId] = data;
+		speaker.participants = data.participants;
+		postToSpeaker();
 		var nodes = document.querySelectorAll('.playground[data-playground-id]');
 		for (var i = 0; i < nodes.length; i++) {
 			if (nodes[i].getAttribute('data-playground-id') === data.playgroundId) {
@@ -197,6 +203,54 @@
 				badges[i].style.display = workshopHidden ? 'none' : '';
 			}
 		});
+	}
+
+	// =========================================================
+	//  SPEAKER VIEW (presenter)
+	// =========================================================
+
+	// What the speaker view shows privately: how many are connected,
+	// progress on the current slide's playgrounds, and all questions.
+	var speaker = { enabled: false, participants: 0, progress: {}, questions: {} };
+	var LANGUAGE_NAMES = { javascript: 'JavaScript', html: 'HTML', css: 'CSS', multi: 'HTML/CSS/JS' };
+
+	function handleAudienceCount(data) {
+		if (!data || typeof data.participants !== 'number') return;
+		speaker.participants = data.participants;
+		postToSpeaker();
+	}
+
+	function speakerSummary() {
+		var exercises = [];
+		var slide = Anna.getCurrentSlide();
+		var nodes = slide ? slide.querySelectorAll('.playground[data-playground-id]') : [];
+		for (var i = 0; i < nodes.length; i++) {
+			var id = nodes[i].getAttribute('data-playground-id');
+			var lang = nodes[i].getAttribute('data-lang');
+			var step = nodes[i].getAttribute('data-step');
+			var p = speaker.progress[id] || { done: 0, stuck: 0 };
+			exercises.push({
+				id: id,
+				label: (LANGUAGE_NAMES[lang] || lang || 'Playground') + (step ? ' \u00B7 step ' + step : ''),
+				done: p.done,
+				stuck: p.stuck
+			});
+		}
+
+		var questions = [];
+		Object.keys(speaker.questions).forEach(function(qaId) {
+			speaker.questions[qaId].forEach(function(q) {
+				questions.push({ id: q.id, text: q.text, votes: q.votes || 0, timestamp: q.timestamp });
+			});
+		});
+
+		return { participants: speaker.participants, exercises: exercises, questions: questions };
+	}
+
+	function postToSpeaker() {
+		var notes = window.AnnaNotes;
+		if (!speaker.enabled || !notes || !notes.postLive) return;
+		notes.postLive(speakerSummary());
 	}
 
 	// =========================================================
@@ -409,6 +463,9 @@
 	function handleQAQuestions(data) {
 		var qaId = data.qaId;
 		var questions = data.questions || [];
+
+		speaker.questions[qaId] = questions;
+		postToSpeaker();
 
 		var qaEl = document.querySelector('.live-qa[data-qa-id="' + qaId + '"]');
 		if (!qaEl) return;

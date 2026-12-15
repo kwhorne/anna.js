@@ -230,6 +230,12 @@ function run(args) {
 		for (const id of ids) target.emit('workshop-progress', progressFor(id));
 	}
 
+	/** Participants changed: the presenter's speaker view shows the count. */
+	function audienceChanged() {
+		io.to('presenter').emit('audience-count', { participants: participants() });
+		sendProgress(io.to('presenter'), playgroundIds());
+	}
+
 	// --- Socket.IO event handlers ---
 
 	io.on('connection', (socket) => {
@@ -255,7 +261,12 @@ function run(args) {
 		on('presenter-hello', (data) => {
 			if (data.token !== presenterToken) return;
 			socket.join('presenter');
+			// Everything the speaker view needs after a (re)load
+			socket.emit('audience-count', { participants: participants() });
 			sendProgress(socket, playgroundIds());
+			for (const [qaId, qList] of state.questions) {
+				socket.emit('qa-questions', { qaId, questions: serializeQuestions(qList) });
+			}
 		});
 
 		// --- Audience: counted as a participant while connected ---
@@ -265,7 +276,7 @@ function run(args) {
 			if (!known && state.audience.size >= MAX_AUDIENCE_SESSIONS) return;
 			socket.data.sessionId = data.sessionId;
 			state.audience.set(data.sessionId, (state.audience.get(data.sessionId) || 0) + 1);
-			if (!known) sendProgress(io.to('presenter'), playgroundIds());
+			if (!known) audienceChanged();
 		});
 
 		socket.on('disconnect', () => {
@@ -276,7 +287,7 @@ function run(args) {
 				state.audience.set(id, left);
 			} else {
 				state.audience.delete(id);
-				sendProgress(io.to('presenter'), playgroundIds());
+				audienceChanged();
 			}
 		});
 

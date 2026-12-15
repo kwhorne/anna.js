@@ -261,6 +261,105 @@
 			.slide-time-list .slide-num { min-width: 50px; }
 			.slide-time-list .slide-dur { text-align: right; }
 
+			/* --- Live (anna live): attendees, workshop progress, questions --- */
+			.live-panel {
+				display: none;
+				padding: 16px;
+				border-left: 1px solid #2a2b3d;
+				overflow-y: auto;
+			}
+
+			.bottom-panel.has-live .live-panel { display: block; }
+
+			.live-label {
+				display: flex;
+				justify-content: space-between;
+				font-size: 10px;
+				font-weight: 600;
+				text-transform: uppercase;
+				letter-spacing: 0.8px;
+				color: #565f89;
+				margin-bottom: 8px;
+			}
+
+			.live-count { color: #9ece6a; }
+
+			.live-exercise { margin-bottom: 12px; }
+
+			.live-exercise-name {
+				font-size: 11px;
+				color: #787c99;
+				margin-bottom: 4px;
+			}
+
+			.live-bar {
+				display: flex;
+				height: 8px;
+				background: #2a2b3d;
+				border-radius: 4px;
+				overflow: hidden;
+			}
+
+			.live-bar-done { background: #9ece6a; transition: width 0.3s ease; }
+			.live-bar-stuck { background: #f7768e; transition: width 0.3s ease; }
+
+			.live-exercise-text {
+				font-size: 13px;
+				color: #c0caf5;
+				margin-top: 4px;
+				font-variant-numeric: tabular-nums;
+			}
+
+			.live-exercise-text .stuck { color: #f7768e; font-weight: 600; }
+
+			.live-questions { list-style: none; }
+
+			.live-questions:empty::after {
+				content: 'No questions yet';
+				color: #3b3d57;
+				font-style: italic;
+				font-size: 13px;
+			}
+
+			.live-question {
+				display: flex;
+				gap: 8px;
+				align-items: flex-start;
+				padding: 6px 0;
+				border-bottom: 1px solid #1a1b26;
+				font-size: 13px;
+				line-height: 1.4;
+				color: #c0caf5;
+			}
+
+			.live-question-votes {
+				min-width: 28px;
+				color: #7aa2f7;
+				font-weight: 600;
+				font-variant-numeric: tabular-nums;
+			}
+
+			.live-question-text { flex: 1; overflow-wrap: anywhere; }
+
+			.live-question-done {
+				background: none;
+				border: 1px solid #3b3d57;
+				color: #565f89;
+				border-radius: 4px;
+				cursor: pointer;
+				font-size: 12px;
+				padding: 0 6px;
+			}
+
+			.live-question-done:hover { color: #9ece6a; border-color: #9ece6a; }
+
+			.live-question.answered { opacity: 0.4; }
+			.live-question.answered .live-question-text { text-decoration: line-through; }
+			.live-question.answered .live-question-done { color: #9ece6a; }
+
+			/* A question that came in during the last few seconds */
+			.live-question.is-new { background: rgba(122, 162, 247, 0.15); }
+
 			/* --- Connection Status --- */
 			#connection-status {
 				position: fixed;
@@ -412,6 +511,13 @@
 					<div class="stats-label">Time per slide</div>
 					<ul class="slide-time-list"></ul>
 				</div>
+
+				<div class="live-panel">
+					<div class="live-label"><span>Live</span><span class="live-count"></span></div>
+					<div class="live-exercises"></div>
+					<div class="live-label"><span>Questions</span></div>
+					<ul class="live-questions"></ul>
+				</div>
 			</div>
 		</div>
 
@@ -460,6 +566,10 @@
 			var slideTimeListEl = document.querySelector('.slide-time-list');
 			var countdownModal = document.querySelector('.countdown-modal');
 			var countdownInput = document.querySelector('.countdown-input');
+			var bottomPanel = document.querySelector('.bottom-panel');
+			var liveCountEl = document.querySelector('.live-count');
+			var liveExercisesEl = document.querySelector('.live-exercises');
+			var liveQuestionsEl = document.querySelector('.live-questions');
 
 			// --- Restore from localStorage ---
 			try {
@@ -521,7 +631,11 @@
 				});
 			});
 
+			var currentLayout = 'default';
+
 			function applyLayout(layout) {
+				currentLayout = layout;
+				var live = bottomPanel.classList.contains('has-live');
 				var grid = document.querySelector('.speaker-grid');
 				var current = document.querySelector('.slide-current');
 				var upcoming = document.querySelector('.slide-upcoming');
@@ -532,18 +646,18 @@
 					grid.style.gridTemplateRows = 'auto 1fr auto';
 					current.style.display = '';
 					upcoming.style.display = '';
-					bottom.style.gridTemplateColumns = '1fr 2fr 1fr';
+					bottom.style.gridTemplateColumns = live ? '1fr 2fr 1fr 1.4fr' : '1fr 2fr 1fr';
 				} else if (layout === 'notes') {
 					current.style.display = 'none';
 					upcoming.style.display = 'none';
-					bottom.style.gridTemplateColumns = '250px 1fr 200px';
+					bottom.style.gridTemplateColumns = live ? '250px 1fr 200px 320px' : '250px 1fr 200px';
 					grid.style.gridTemplateRows = 'auto 0 1fr';
 				} else {
 					grid.style.gridTemplateColumns = '1fr 1fr';
 					grid.style.gridTemplateRows = 'auto 1fr auto';
 					current.style.display = '';
 					upcoming.style.display = '';
-					bottom.style.gridTemplateColumns = '1fr 2fr 1fr';
+					bottom.style.gridTemplateColumns = live ? '1fr 2fr 1fr 1.4fr' : '1fr 2fr 1fr';
 				}
 				try { localStorage.setItem('anna-speaker-layout', layout); } catch(e) {}
 			}
@@ -677,6 +791,7 @@
 				if (data && data.namespace === 'anna-notes') {
 					if (data.type === 'connect') handleConnect(data);
 					else if (data.type === 'state') handleState(data);
+					else if (data.type === 'live') handleLive(data.live);
 					else if (data.type === 'return') {
 						if (pendingCalls[data.callId]) {
 							pendingCalls[data.callId](data.result);
@@ -698,6 +813,119 @@
 					}
 				}
 			});
+
+			// --- Live (anna live) ---
+			// Only for you: the audience and the big screen don't see this.
+			var answered = {};
+			var seenQuestions = null;   // question id -> when it was first shown
+			var NEW_FOR = 8000;
+			var lastLive = null;
+
+			try {
+				(JSON.parse(localStorage.getItem('anna-speaker-answered')) || []).forEach(function(id) { answered[id] = true; });
+			} catch(e) {}
+
+			function saveAnswered() {
+				try { localStorage.setItem('anna-speaker-answered', JSON.stringify(Object.keys(answered).slice(-500))); } catch(e) {}
+			}
+
+			function handleLive(live) {
+				if (!live || typeof live !== 'object') return;
+				lastLive = live;
+
+				if (!bottomPanel.classList.contains('has-live')) {
+					bottomPanel.classList.add('has-live');
+					applyLayout(currentLayout);
+				}
+
+				var n = live.participants || 0;
+				liveCountEl.textContent = n + ' connected';
+
+				liveExercisesEl.innerHTML = '';
+				(live.exercises || []).forEach(function(ex, i, all) {
+					var total = Math.max(n, ex.done + ex.stuck);
+					var box = document.createElement('div');
+					box.className = 'live-exercise';
+
+					var name = document.createElement('div');
+					name.className = 'live-exercise-name';
+					name.textContent = (all.length > 1 ? (i + 1) + '. ' : '') + ex.label;
+					box.appendChild(name);
+
+					var bar = document.createElement('div');
+					bar.className = 'live-bar';
+					var done = document.createElement('div');
+					done.className = 'live-bar-done';
+					done.style.width = (total ? ex.done / total * 100 : 0) + '%';
+					var stuck = document.createElement('div');
+					stuck.className = 'live-bar-stuck';
+					stuck.style.width = (total ? ex.stuck / total * 100 : 0) + '%';
+					bar.appendChild(done);
+					bar.appendChild(stuck);
+					box.appendChild(bar);
+
+					var text = document.createElement('div');
+					text.className = 'live-exercise-text';
+					text.textContent = '\u2713 ' + ex.done + ' of ' + total + ' done';
+					if (ex.stuck > 0) {
+						var s = document.createElement('span');
+						s.className = 'stuck';
+						s.textContent = '  \u00B7  \uD83D\uDE4B ' + ex.stuck + ' stuck';
+						text.appendChild(s);
+					}
+					box.appendChild(text);
+					liveExercisesEl.appendChild(box);
+				});
+
+				renderQuestions(live.questions || []);
+			}
+
+			function renderQuestions(questions) {
+				var firstRender = seenQuestions === null;
+				if (firstRender) seenQuestions = {};
+				var now = Date.now();
+
+				// Open questions first, most votes first, then oldest first
+				questions = questions.slice().sort(function(a, b) {
+					return (answered[a.id] ? 1 : 0) - (answered[b.id] ? 1 : 0) ||
+						b.votes - a.votes || a.timestamp - b.timestamp;
+				});
+
+				liveQuestionsEl.innerHTML = '';
+				questions.forEach(function(q) {
+					var li = document.createElement('li');
+					li.className = 'live-question' + (answered[q.id] ? ' answered' : '');
+					if (!seenQuestions[q.id]) {
+						seenQuestions[q.id] = firstRender ? 1 : now;
+						if (!firstRender) setTimeout(function() { renderQuestions(lastLive.questions || []); }, NEW_FOR + 50);
+					}
+					if (now - seenQuestions[q.id] < NEW_FOR && !answered[q.id]) li.classList.add('is-new');
+
+					var votes = document.createElement('span');
+					votes.className = 'live-question-votes';
+					votes.textContent = '\u25B2' + q.votes;
+					li.appendChild(votes);
+
+					var text = document.createElement('span');
+					text.className = 'live-question-text';
+					text.textContent = q.text;
+					li.appendChild(text);
+
+					var btn = document.createElement('button');
+					btn.className = 'live-question-done';
+					btn.textContent = '\u2713';
+					btn.title = answered[q.id] ? 'Mark as not answered' : 'Mark as answered';
+					btn.addEventListener('click', function() {
+						if (answered[q.id]) delete answered[q.id];
+						else answered[q.id] = true;
+						saveAnswered();
+						renderQuestions(lastLive.questions || []);
+					});
+					li.appendChild(btn);
+
+					liveQuestionsEl.appendChild(li);
+				});
+			}
 
 			function callAnnaApi(method, args, callback) {
 				var id = ++lastCallId;

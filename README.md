@@ -286,6 +286,7 @@ When the presenter moves to a slide with a `playground`, the same code appears o
 - Attendees' code changes are kept when the presenter moves on and comes back. **↺ Reset code** returns to the code on the slide.
 - Fixing a typo in the Markdown during the workshop updates the code on attendees' screens right away. Votes and progress are kept, because polls, Q&A and playgrounds get IDs from their content.
 - Press **W** in the presenter view to hide or show the progress.
+- The speaker view (**S**) shows the same progress privately, with the number of connected attendees and the Q&A questions. See [Speaker View](#speaker-view).
 
 ### Emoji Reactions
 
@@ -405,6 +406,7 @@ Press **S** for an enhanced speaker view:
 - **Next slide preview**
 - **Progress bar** — slide X of Y
 - **Three layouts** — Default, Wide, Notes-only
+- **Live panel** with `anna live` — attendees connected, Done/Stuck progress for the playgrounds on the current slide, and all Q&A questions sorted by votes. Mark a question as answered with ✓. Only you see it.
 
 Timer and layout persist via localStorage.
 

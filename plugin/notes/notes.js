@@ -12,6 +12,24 @@
 var AnnaNotes = (function() {
 
     var notesPopup = null;
+	var notesConnected = false;
+	var liveData = null;
+
+	/**
+	 * Live data for the speaker view (from anna live): attendees,
+	 * workshop progress and questions. Kept, so a speaker view opened
+	 * later gets it right away.
+	 */
+	function postLive( data ) {
+		liveData = data;
+		if( notesPopup && !notesPopup.closed && notesConnected ) {
+			notesPopup.postMessage( JSON.stringify( {
+				namespace: 'anna-notes',
+				type: 'live',
+				live: data
+			} ), '*' );
+		}
+	}
 
 	function openNotes( notesFilePath ) {
 
@@ -31,6 +49,7 @@ var AnnaNotes = (function() {
 			notesFilePath = jsFileLocation + 'notes.html';
 		}
 
+		notesConnected = false;
 		notesPopup = window.open( notesFilePath, 'anna.js - Notes', 'width=1100,height=700' );
 
 		if( !notesPopup ) {
@@ -150,6 +169,9 @@ var AnnaNotes = (function() {
 			// Post the initial state
 			post();
 
+			notesConnected = true;
+			if( liveData ) postLive( liveData );
+
 		}
 
 		connect();
@@ -175,7 +197,9 @@ var AnnaNotes = (function() {
 
 		},
 
-		open: openNotes
+		open: openNotes,
+
+		postLive: postLive
 	};
 
 })();
