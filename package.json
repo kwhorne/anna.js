@@ -1,6 +1,6 @@
 {
   "name": "@kwhorne/anna.js",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Anna - The HTML Presentation Framework. Write slides in Markdown, generate beautiful presentations.",
   "homepage": "https://github.com/kwhorne/anna.js",
   "main": "js/anna.js",
@@ -24,7 +24,7 @@
     "build": "npm run build:css && npm run build:js",
     "start": "browser-sync start --server --files 'css/*.css, *.html, js/*.js'",
     "generate": "node cli/anna.js generate",
-    "lint": "eslint js/anna.js",
+    "lint": "eslint .",
     "test": "npm run lint && node --test test/*.test.js"
   },
   "keywords": [
@@ -50,6 +50,7 @@
     "express": "^5.2.1",
     "gray-matter": "^4.0.3",
     "marked": "^18.0.14",
+    "qrcode-generator": "^2.0.4",
     "socket.io": "^4.8.4"
   },
   "optionalDependencies": {
@@ -61,6 +62,7 @@
     "browser-sync": "^3.0.4",
     "clean-css-cli": "^5.6.3",
     "eslint": "^10.11.0",
+    "globals": "^17.15.0",
     "postcss": "^8.5.28",
     "postcss-cli": "^12.0.0",
     "sass": "^1.105.0",

@@ -1292,6 +1292,11 @@
                         <p>Interactive playground with syntax highlighting.</p>
                     </div>
                     <div class="feature-card fade-in-up">
+                        <span class="feature-icon">✅</span>
+                        <h3>Verify Before You Present</h3>
+                        <p><code>anna verify</code> runs every playground and diagram and checks links. Ready for CI.</p>
+                    </div>
+                    <div class="feature-card fade-in-up">
                         <span class="feature-icon">📊</span>
                         <h3>Mermaid Diagrams</h3>
                         <p>Flowcharts, sequences, gantt charts — all inline.</p>
@@ -1300,6 +1305,11 @@
                         <span class="feature-icon">👥</span>
                         <h3>Audience Interaction</h3>
                         <p>Live polls, Q&amp;A, and emoji reactions.</p>
+                    </div>
+                    <div class="feature-card fade-in-up">
+                        <span class="feature-icon">🧑‍🏫</span>
+                        <h3>Workshop Mode</h3>
+                        <p>Attendees get the code on their own device and tell you when they are done or stuck.</p>
                     </div>
                     <div class="feature-card fade-in-up">
                         <span class="feature-icon">📱</span>
@@ -1330,6 +1340,11 @@
                         <span class="feature-icon">📤</span>
                         <h3>Export</h3>
                         <p>PDF export with faithful rendering.</p>
+                    </div>
+                    <div class="feature-card fade-in-up">
+                        <span class="feature-icon">📦</span>
+                        <h3>Single-File Bundle</h3>
+                        <p>One self-contained HTML file to email or share. <code>anna unpack</code> gets the Markdown back.</p>
                     </div>
                     <div class="feature-card fade-in-up">
                         <span class="feature-icon">🌐</span>
@@ -1433,6 +1448,12 @@
 <span class="term-prompt">$</span> <span class="term-cmd">anna ai</span> <span class="term-arg">"Intro to Kubernetes"</span>
   <span class="term-success">✓</span> intro-to-kubernetes.md
   <span class="term-success">✓</span> intro-to-kubernetes.html
+<span class="term-blank"></span>
+<span class="term-prompt">$</span> <span class="term-cmd">anna verify</span> <span class="term-arg">slides.md</span>
+  <span class="term-success">✓</span> 0 errors, 0 warnings
+<span class="term-blank"></span>
+<span class="term-prompt">$</span> <span class="term-cmd">anna generate</span> <span class="term-arg">slides.md</span> <span class="term-flag">--bundle</span>
+  <span class="term-success">✓</span> slides.md → slides.html (360 KB, self-contained)
 <span class="term-blank"></span>
 <span class="term-prompt">$</span> <span class="term-cmd">anna live</span> <span class="term-arg">slides.md</span>
   <span class="term-success">✓</span> Presenter:  <span class="term-url">http://localhost:4000</span>

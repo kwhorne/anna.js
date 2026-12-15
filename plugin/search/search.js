@@ -51,6 +51,7 @@ function Hilitor(id, tag)
 				this.hiliteWords(node.childNodes[i]);
 		}
 		if(node.nodeType == 3) { // NODE_TEXT
+			var nv, regs;
 			if((nv = node.nodeValue) && (regs = matchRegex.exec(nv))) {
 				//find the slide's section element and save it in our list of matching slides
 				var secnode = node;
@@ -91,6 +92,7 @@ function Hilitor(id, tag)
 	this.remove = function()
 	{
 		var arr = document.getElementsByTagName(hiliteTag);
+		var el;
 		while(arr.length && (el = arr[0])) {
 			el.parentNode.replaceChild(el.firstChild, el);
 		}

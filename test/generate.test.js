@@ -351,7 +351,7 @@ describe('components and code', () => {
 		const out = processComponents(md);
 		assert.match(out, /<pre><code class="language-js">const a = 1;\n<\/code><\/pre>/);
 		assert.match(out, /<code>code<\/code>/);
-		assert.doesNotMatch(out, /\u0000/);
+		assert.doesNotMatch(out, /\u0000/); // eslint-disable-line no-control-regex
 	});
 
 	it('does not split cards on a ### line inside a code block', () => {
