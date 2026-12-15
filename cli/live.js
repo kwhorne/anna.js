@@ -477,10 +477,13 @@ function run(args) {
 function buildPresenterHTML(inputFile, port, token) {
 	let html = build(inputFile, { annaRoot: '.' });
 
-	// Inject live plugin CSS and JS before </head>
-	const liveAssets = '\t\t<link rel="stylesheet" href="/plugin/live/live.css">\n'
+	// Inject live plugin CSS and JS before </head>. A deck with polls or
+	// Q&A already includes the plugin: loading it twice would make two
+	// presenters, each running every remote command.
+	const hasPlugin = /plugin\/live\/live\.js/.test(html);
+	const liveAssets = (hasPlugin ? '' : '\t\t<link rel="stylesheet" href="/plugin/live/live.css">\n')
 		+ '\t\t<script src="/socket.io/socket.io.js"></script>\n'
-		+ '\t\t<script src="/plugin/live/live.js"></script>\n';
+		+ (hasPlugin ? '' : '\t\t<script src="/plugin/live/live.js"></script>\n');
 
 	if (html.includes('</head>')) {
 		html = html.replace('</head>', liveAssets + '\t</head>');

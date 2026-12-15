@@ -26,6 +26,10 @@
 
 	'use strict';
 
+	// Loaded twice, it would connect twice and run every command twice
+	if (window.AnnaLiveLoaded) return;
+	window.AnnaLiveLoaded = true;
+
 	var socket = null;
 	var sessionId = null;
 	var ACCENT_COLORS = ['#7aa2f7', '#9ece6a', '#bb9af7', '#ff9e64', '#f7768e'];

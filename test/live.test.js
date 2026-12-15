@@ -175,6 +175,13 @@ describe('anna live workshop mode', { timeout: 15000 }, () => {
 		socket.close();
 	});
 
+	it('loads the live plugin once, also in a deck with polls', async () => {
+		const html = await (await fetch(WURL + '/')).text();
+		assert.equal(html.match(/plugin\/live\/live\.js/g).length, 1);
+		assert.equal(html.match(/plugin\/live\/live\.css/g).length, 1);
+		assert.equal(html.match(/socket\.io\/socket\.io\.js/g).length, 1);
+	});
+
 	it('uses the same IDs as the presenter HTML', async () => {
 		const html = await (await fetch(WURL + '/')).text();
 		const { socket, content } = await connectWithContent();
