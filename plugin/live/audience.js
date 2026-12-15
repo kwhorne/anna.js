@@ -12,6 +12,7 @@
 	'use strict';
 
 	var STATUS = { WORKING: 'working', DONE: 'done', STUCK: 'stuck' };
+	var MULTI_TABS = { JS: 'js', HTML: 'html', CSS: 'css' };
 	var REACTIONS = {
 		thumbsup: '👍', clap: '👏', heart: '❤️',
 		laugh: '😂', think: '🤔', surprise: '😮'
@@ -230,7 +231,7 @@
 
 		bar.appendChild(done);
 		bar.appendChild(stuck);
-		if (item.lang !== 'multi') bar.appendChild(reset);
+		bar.appendChild(reset);
 		section.appendChild(bar);
 		section.appendChild(el('p', 'workshop-hint', 'Your progress is shared anonymously with the presenter.'));
 		return section;
@@ -240,26 +241,39 @@
 		holder.textContent = '';
 		var pg = el('div', 'playground');
 		pg.setAttribute('data-lang', item.lang);
+		var key = 'anna-pg-' + item.id;
+		var saved = store.getItem(key);
+		var parts = null;
 		if (item.lang === 'multi') {
-			var parts = item.parts || {};
-			pg.setAttribute('data-js', parts.js || '');
-			pg.setAttribute('data-html', parts.html || '');
-			pg.setAttribute('data-css', parts.css || '');
+			parts = Object.assign({ js: '', html: '', css: '' }, item.parts);
+			if (saved !== null) {
+				try { parts = Object.assign(parts, JSON.parse(saved)); } catch (e) { /* keep the slide's code */ }
+			}
+			pg.setAttribute('data-js', parts.js);
+			pg.setAttribute('data-html', parts.html);
+			pg.setAttribute('data-css', parts.css);
 		} else {
-			var saved = store.getItem('anna-pg-' + item.id);
 			pg.textContent = saved !== null ? saved : item.code;
 		}
 		holder.appendChild(pg);
 		if (window.AnnaPlayground) {
 			window.AnnaPlayground.mount(pg);
 		}
-		// Keep edits (single-file playgrounds)
+		// Keep edits. A multi-file playground has one editor whose contents
+		// change with the active tab, so save into the matching part.
 		var textarea = pg.querySelector('textarea');
-		if (textarea && item.lang !== 'multi') {
-			textarea.addEventListener('input', function () {
-				store.setItem('anna-pg-' + item.id, textarea.value);
-			});
-		}
+		if (!textarea) return;
+		textarea.addEventListener('input', function () {
+			if (!parts) {
+				store.setItem(key, textarea.value);
+				return;
+			}
+			var tab = pg.querySelector('.playground-tab.active');
+			var part = MULTI_TABS[tab ? tab.textContent : ''];
+			if (!part) return;
+			parts[part] = textarea.value;
+			store.setItem(key, JSON.stringify(parts));
+		});
 	}
 
 	function getStatus(id) {
