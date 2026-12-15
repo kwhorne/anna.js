@@ -758,8 +758,8 @@
 						'<span class="slide-dur">' + formatTime(slideTimings[key]) + '</span>' +
 						'</li>';
 				}
-				// Add current slide if not yet in timings
-				if (!slideTimings[currentSlideKey]) {
+				// Add current slide if not yet in timings (0 ms is in them)
+				if (slideTimings[currentSlideKey] === undefined) {
 					var parts = currentSlideKey.split('.');
 					var label = 'Slide ' + (parseInt(parts[0]) + 1);
 					if (parseInt(parts[1]) > 0) label += '.' + (parseInt(parts[1]) + 1);
