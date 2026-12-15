@@ -278,6 +278,7 @@ function protectCodeBlocks(text) {
     return `\x00CODEBLOCK_${blocks.length - 1}\x00`;
   });
   const restore = (str) =>
+    // eslint-disable-next-line no-control-regex -- NUL marks a placeholder that cannot occur in Markdown
     str.replace(/\x00CODEBLOCK_(\d+)\x00/g, (_, i) => blocks[i]);
   return { text: protected_, restore };
 }

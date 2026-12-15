@@ -56,6 +56,7 @@ function protectCode(content) {
 		.replace(/```[\s\S]*?```/g, save)
 		.replace(/``[^\n]+?``|`[^`\n]+`/g, save);
 	const restore = (str) =>
+		// eslint-disable-next-line no-control-regex -- NUL marks a placeholder that cannot occur in Markdown
 		str.replace(/\u0000ANNACODE(\d+)\u0000/g, (_, i) => saved[i]);
 	return { text, restore };
 }

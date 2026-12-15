@@ -16,6 +16,7 @@
  *   - uncaught errors and missing local files while loading the deck
  */
 
+/* global window, document, Anna -- used inside page.evaluate(), which runs in the browser */
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -297,8 +298,8 @@ function staticChecks(doc) {
   const add = (severity, pos, kind, message, line) =>
     issues.push({
       severity,
-      line: line || (pos == null ? null : doc.lineAt(pos)),
-      slide: pos == null ? null : doc.slideAt(pos),
+      line: line || (pos === null || pos === undefined ? null : doc.lineAt(pos)),
+      slide: pos === null || pos === undefined ? null : doc.slideAt(pos),
       kind,
       message,
     });

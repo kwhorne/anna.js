@@ -22,6 +22,7 @@ const express = require('express');
 const { createServer } = require('http');
 const { Server } = require('socket.io');
 const { exec } = require('child_process');
+const qrcode = require('qrcode-generator');
 const { build, parseDeck } = require('./generate');
 
 // --- Limits for audience input ---
@@ -519,10 +520,35 @@ function getLanAddress() {
 }
 
 /**
+ * The QR code as inline SVG, made locally: the page works on a network
+ * without internet, and the audience URL is not sent to a third party.
+ */
+function qrSVG(text) {
+	const qr = qrcode(0, 'M');
+	qr.addData(text);
+	qr.make();
+	const size = qr.getModuleCount();
+	const quiet = 4;
+	let d = '';
+	for (let row = 0; row < size; row++) {
+		for (let col = 0; col < size; col++) {
+			if (qr.isDark(row, col)) d += 'M' + (col + quiet) + ' ' + (row + quiet) + 'h1v1h-1z';
+		}
+	}
+	const box = size + quiet * 2;
+	return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + box + ' ' + box + '"'
+		+ ' role="img" aria-label="QR code for ' + escapeHTML(text) + '" shape-rendering="crispEdges">'
+		+ '<path fill="#000" d="' + d + '"/></svg>';
+}
+
+function escapeHTML(s) {
+	return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/**
  * Generate the QR code page for the audience URL.
  */
 function generateQRPage(audienceURL) {
-	var qrAPIURL = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(audienceURL);
 
 	return '<!doctype html>\n'
 		+ '<html>\n'
@@ -542,7 +568,7 @@ function generateQRPage(audienceURL) {
 		+ '\t\t\t}\n'
 		+ '\t\t\th1 { font-size: 2em; margin-bottom: 8px; }\n'
 		+ '\t\t\tp { color: #999; margin-bottom: 32px; font-size: 1.1em; }\n'
-		+ '\t\t\timg { border-radius: 12px; background: #fff; padding: 16px; }\n'
+		+ '\t\t\tsvg { width: min(300px, 80vw); height: auto; border-radius: 12px; background: #fff; }\n'
 		+ '\t\t\t.url {\n'
 		+ '\t\t\t\tmargin-top: 24px;\n'
 		+ '\t\t\t\tpadding: 12px 24px;\n'
@@ -557,8 +583,8 @@ function generateQRPage(audienceURL) {
 		+ '\t<body>\n'
 		+ '\t\t<h1>Join the Presentation</h1>\n'
 		+ '\t\t<p>Scan the QR code or visit the URL below</p>\n'
-		+ '\t\t<img src="' + qrAPIURL + '" alt="QR Code" width="300" height="300">\n'
-		+ '\t\t<div class="url">' + audienceURL + '</div>\n'
+		+ '\t\t' + qrSVG(audienceURL) + '\n'
+		+ '\t\t<div class="url">' + escapeHTML(audienceURL) + '</div>\n'
 		+ '\t</body>\n'
 		+ '</html>\n';
 }
