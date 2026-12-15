@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+		<meta name="theme-color" content="#16161e">
+		<meta name="referrer" content="no-referrer">
+		<title>Anna.js Remote</title>
+		<link rel="stylesheet" href="/plugin/live/remote.css">
+	</head>
+	<body>
+		<header class="remote-header">
+			<span class="remote-conn"><span class="remote-dot" id="conn-dot"></span><span id="conn-text">Connecting…</span></span>
+			<span class="remote-counter" id="counter"></span>
+		</header>
+
+		<div class="remote-banner" id="banner" hidden></div>
+
+		<main class="remote-main" id="main">
+			<h1 class="remote-title" id="title"></h1>
+			<div class="remote-next" id="next"></div>
+
+			<div class="remote-timers">
+				<button class="remote-timer" id="elapsed" type="button" title="Tap to restart">
+					<span class="remote-label">Elapsed</span>
+					<span class="remote-time" id="elapsed-time">0:00</span>
+				</button>
+				<div class="remote-timer">
+					<span class="remote-label">Clock</span>
+					<span class="remote-time" id="clock"></span>
+				</div>
+			</div>
+
+			<section class="remote-section">
+				<div class="remote-label">Notes</div>
+				<div class="remote-notes" id="notes"></div>
+			</section>
+
+			<section class="remote-section">
+				<div class="remote-label remote-label-row"><span>Live</span><span class="remote-count" id="count"></span></div>
+				<div id="exercises"></div>
+				<div class="remote-label">Questions</div>
+				<ul class="remote-questions" id="questions"></ul>
+			</section>
+		</main>
+
+		<nav class="remote-controls" aria-label="Slide controls">
+			<button class="remote-btn" id="prev" type="button" aria-label="Previous slide">◀</button>
+			<button class="remote-btn remote-btn-pause" id="pause" type="button" aria-label="Black screen on or off">⏸</button>
+			<button class="remote-btn remote-btn-next" id="next-btn" type="button" aria-label="Next slide">▶</button>
+		</nav>
+
+		<script src="/socket.io/socket.io.js"></script>
+		<script src="/plugin/live/remote.js"></script>
+	</body>
+</html>

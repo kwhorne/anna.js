@@ -284,6 +284,47 @@
 
 			.live-count { color: #9ece6a; }
 
+			.live-remote-btn {
+				display: none;
+				width: 100%;
+				margin-bottom: 12px;
+				padding: 6px 10px;
+				background: #2a2b3d;
+				border: 1px solid #3b3d57;
+				border-radius: 6px;
+				color: #c0caf5;
+				font-size: 12px;
+				cursor: pointer;
+			}
+
+			.live-remote-btn:hover { border-color: #7aa2f7; }
+			.live-remote-btn.available { display: block; }
+
+			.remote-modal {
+				display: none;
+				position: fixed;
+				inset: 0;
+				z-index: 60;
+				background: rgba(0, 0, 0, 0.8);
+				align-items: center;
+				justify-content: center;
+			}
+
+			.remote-modal.visible { display: flex; }
+
+			.remote-modal-inner {
+				background: #24283b;
+				border-radius: 12px;
+				padding: 28px;
+				text-align: center;
+				max-width: 380px;
+			}
+
+			.remote-modal h3 { font-size: 16px; color: #c0caf5; margin-bottom: 6px; }
+			.remote-modal p { font-size: 13px; color: #787c99; line-height: 1.5; margin-bottom: 16px; }
+			.remote-modal img { width: 260px; height: 260px; background: #fff; border-radius: 8px; }
+			.remote-modal .remote-warning { color: #e0af68; margin: 16px 0 0; }
+
 			.live-exercise { margin-bottom: 12px; }
 
 			.live-exercise-name {
@@ -514,10 +555,21 @@
 
 				<div class="live-panel">
 					<div class="live-label"><span>Live</span><span class="live-count"></span></div>
+					<button class="live-remote-btn" type="button">📱 Phone remote</button>
 					<div class="live-exercises"></div>
 					<div class="live-label"><span>Questions</span></div>
 					<ul class="live-questions"></ul>
 				</div>
+			</div>
+		</div>
+
+		<!-- Phone remote: QR code with the remote's secret link -->
+		<div class="remote-modal">
+			<div class="remote-modal-inner">
+				<h3>Phone remote</h3>
+				<p>Scan with your phone on the same network: next and previous slide, your notes, a timer, progress and questions.</p>
+				<img alt="QR code for the phone remote">
+				<p class="remote-warning">Anyone with this code can change your slides. Don't show it on the main screen.</p>
 			</div>
 		</div>
 
@@ -570,6 +622,21 @@
 			var liveCountEl = document.querySelector('.live-count');
 			var liveExercisesEl = document.querySelector('.live-exercises');
 			var liveQuestionsEl = document.querySelector('.live-questions');
+			var remoteBtn = document.querySelector('.live-remote-btn');
+			var remoteModal = document.querySelector('.remote-modal');
+
+			remoteBtn.addEventListener('click', function() {
+				// Fresh each time; the server only serves it to this machine
+				remoteModal.querySelector('img').src = lastLive.remoteQR + '?t=' + Date.now();
+				remoteModal.classList.add('visible');
+			});
+			remoteModal.addEventListener('click', function() {
+				remoteModal.classList.remove('visible');
+				remoteModal.querySelector('img').removeAttribute('src');
+			});
+			document.addEventListener('keydown', function(e) {
+				if (e.key === 'Escape' && remoteModal.classList.contains('visible')) remoteModal.click();
+			});
 
 			// --- Restore from localStorage ---
 			try {
@@ -840,6 +907,7 @@
 
 				var n = live.participants || 0;
 				liveCountEl.textContent = n + ' connected';
+				remoteBtn.classList.toggle('available', typeof live.remoteQR === 'string' && live.remoteQR.charAt(0) === '/');
 
 				liveExercisesEl.innerHTML = '';
 				(live.exercises || []).forEach(function(ex, i, all) {

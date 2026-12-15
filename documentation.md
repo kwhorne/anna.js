@@ -1041,13 +1041,15 @@ anna live slides.md --port 8080   # custom port
 anna live slides.md --open        # auto-open browser
 ```
 
-The live server provides three views:
+The live server provides these views:
 
 | Route | Description |
 |-------|-------------|
 | `/` | Presenter view — full presentation with live widgets |
 | `/audience` | Audience view — mobile-friendly polls, Q&A, reactions, and the current slide's playground |
 | `/qr` | QR code page for sharing the audience URL |
+| `/remote` | Phone remote for the presenter — see [Phone Remote](#phone-remote) |
+| `/remote/qr` | QR code for the remote (only on the presenter's machine) |
 
 ### Live Polls
 
@@ -1099,6 +1101,19 @@ When the presenter moves to a slide with a `playground`, the same code appears o
 - Fixing a typo in the Markdown during the workshop updates the code on attendees' screens right away. Votes and progress are kept, because polls, Q&A and playgrounds get IDs from their content.
 - Press **W** in the presenter view to hide or show the progress.
 - The speaker view (**S**) shows the same progress privately, with the number of connected attendees and the Q&A questions. See [Speaker View](#speaker-view).
+
+### Phone Remote
+
+Control the presentation from your phone: big ◀ ▶ buttons (or swipe), a black-screen toggle, your speaker notes for the current slide, the next slide's title, a timer and the clock — and the same live information as the speaker view: attendees connected, workshop progress and questions.
+
+1. Press **S** for the speaker view, then **📱 Phone remote**.
+2. Scan the QR code with your phone on the same network.
+
+- The link holds a secret made when `anna live` starts. Anyone with it can change your slides, so don't show the code on the main screen. It is in the URL fragment, which the browser never sends to the server, and the page takes it out of the address bar. The QR code is only served to the presenter's own machine (`/remote/qr`).
+- After a restart of `anna live` the old link stops working: scan again.
+- The remote changes slides through the presenter page, so that page must be open. The remote says when it isn't.
+- Like the rest of `anna live`, it uses plain HTTP on the local network.
+- Marking a question as answered on the phone is kept on the phone; the speaker view keeps its own.
 
 ### Emoji Reactions
 
@@ -1180,6 +1195,7 @@ Press **S** during a presentation (or add `?notes` to the URL) to open the speak
 - **Progress bar** — Shows slide X of Y
 - **Three layouts** — Default, Wide, and Notes-only modes
 - **Live panel** — With `anna live`, see below
+- **📱 Phone remote** — With `anna live`, the QR code for the [phone remote](#phone-remote)
 
 Timer state and layout preference persist in `localStorage` across sessions.
 

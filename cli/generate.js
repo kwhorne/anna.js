@@ -256,9 +256,25 @@ function parseDeck(inputFile) {
   const flat = [];
   slides.forEach((slide, h) => {
     const parts = slide.vertical || [slide];
-    parts.forEach((part, v) => flat.push({ h, v, items: part.items }));
+    parts.forEach((part, v) =>
+      flat.push({ h, v, items: part.items, title: headingText(part.content), notes: part.notes || "" }),
+    );
   });
   return { config, slides: flat };
+}
+
+/** Plain text of the first h1–h3 in rendered slide HTML, or "". */
+function headingText(html) {
+  const m = html.match(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/);
+  if (!m) return "";
+  return m[1]
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .trim();
 }
 
 function resolveAnnaRoot(outputFile) {
@@ -759,6 +775,7 @@ module.exports = {
   run,
   build,
   parseDeck,
+  headingText,
   parseFile,
   resolveAnnaRoot,
   mermaidScript,

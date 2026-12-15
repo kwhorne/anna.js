@@ -128,7 +128,9 @@
 			connectSocket(config.url);
 			if (config.mode === 'presenter' && config.token && !isReceiver) {
 				speaker.enabled = true;
+				speaker.remoteQR = config.remoteQR || null;
 				Anna.addEventListener('slidechanged', postToSpeaker);
+				socket.on('remote-command', handleRemoteCommand);
 				syncSlides(config.token);
 				// Join the presenter room to receive workshop progress
 				var hello = function() { socket.emit('presenter-hello', { token: config.token }); };
@@ -215,7 +217,15 @@
 
 	// What the speaker view shows privately: how many are connected,
 	// progress on the current slide's playgrounds, and all questions.
-	var speaker = { enabled: false, participants: 0, progress: {}, questions: {} };
+	var speaker = { enabled: false, remoteQR: null, participants: 0, progress: {}, questions: {} };
+
+	// From the phone remote, relayed by the server to the presenter only
+	function handleRemoteCommand(data) {
+		if (!data) return;
+		if (data.action === 'next') Anna.next();
+		else if (data.action === 'prev') Anna.prev();
+		else if (data.action === 'pause') Anna.togglePause();
+	}
 	var LANGUAGE_NAMES = { javascript: 'JavaScript', html: 'HTML', css: 'CSS', multi: 'HTML/CSS/JS' };
 
 	function handleAudienceCount(data) {
@@ -248,7 +258,7 @@
 			});
 		});
 
-		return { participants: speaker.participants, exercises: exercises, questions: questions };
+		return { participants: speaker.participants, exercises: exercises, questions: questions, remoteQR: speaker.remoteQR };
 	}
 
 	function postToSpeaker() {

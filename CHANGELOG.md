@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **Phone remote in `anna live`** (`/remote`): next and previous slide (buttons or swipe), black screen, your speaker notes, the next slide's title, a timer, attendees connected, workshop progress and questions. Open it from the speaker view (📱 Phone remote) with a QR code that holds a secret link and is only served to the presenter's machine.
+
+### Fixed
+- With `anna live`, a deck with polls or Q&A loaded the live plugin twice, so the presenter page connected to the server twice.
+- The speaker view listed the first slide twice under "Time per slide" until you left it.
+
 ## 1.3.0
 
 ### New
