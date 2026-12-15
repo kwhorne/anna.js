@@ -137,9 +137,7 @@
 			sectionStack = [];
 
 		// iterate until all blocks between separators are stacked up
-		while( matches = separatorRegex.exec( markdown ) ) {
-			notes = null;
-
+		while( ( matches = separatorRegex.exec( markdown ) ) ) {
 			// determine direction (horizontal by default)
 			isHorizontal = horizontalSeparatorRegex.test( matches[0] );
 
@@ -258,7 +256,7 @@
 			var xhr = new XMLHttpRequest(),
 				url = section.getAttribute( 'data-markdown' );
 
-			datacharset = section.getAttribute( 'data-charset' );
+			var datacharset = section.getAttribute( 'data-charset' );
 
 			// see https://developer.mozilla.org/en-US/docs/Web/API/element.getAttribute#Notes
 			if( datacharset != null && datacharset != '' ) {
@@ -309,12 +307,13 @@
 		var mardownClassesInElementsRegex = new RegExp( separator, 'mg' );
 		var mardownClassRegex = new RegExp( "([^\"= ]+?)=\"([^\"=]+?)\"", 'mg' );
 		var nodeValue = node.nodeValue;
-		if( matches = mardownClassesInElementsRegex.exec( nodeValue ) ) {
+		var matches, matchesClass;
+		if( ( matches = mardownClassesInElementsRegex.exec( nodeValue ) ) ) {
 
 			var classes = matches[1];
 			nodeValue = nodeValue.substring( 0, matches.index ) + nodeValue.substring( mardownClassesInElementsRegex.lastIndex );
 			node.nodeValue = nodeValue;
-			while( matchesClass = mardownClassRegex.exec( classes ) ) {
+			while( ( matchesClass = mardownClassRegex.exec( classes ) ) ) {
 				elementTarget.setAttribute( matchesClass[1], matchesClass[2] );
 			}
 			return true;
@@ -329,7 +328,8 @@
 	function addAttributes( section, element, previousElement, separatorElementAttributes, separatorSectionAttributes ) {
 
 		if ( element != null && element.childNodes != undefined && element.childNodes.length > 0 ) {
-			previousParentElement = element;
+			var previousParentElement = element;
+			var childElement, parentSection, aPreviousChildElement, j;
 			for( var i = 0; i < element.childNodes.length; i++ ) {
 				childElement = element.childNodes[i];
 				if ( i > 0 ) {
