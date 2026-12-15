@@ -37,6 +37,7 @@ const MAX_QA_SESSIONS = 100;
 const MAX_AUDIENCE_SESSIONS = 5000;
 const WORKSHOP_STATUSES = new Set(['working', 'done', 'stuck']);
 const REMOTE_ACTIONS = new Set(['next', 'prev', 'pause']);
+const POINTER_INTERVAL = 15; // ms between laser positions from one remote
 
 // Allowed reactions: audience view sends a name, presenter plugin sends the emoji
 const REACTIONS = {
@@ -357,6 +358,20 @@ function run(args) {
 			io.to('presenter').emit('remote-command', { action: data.action });
 		});
 
+		// Laser pointer: x and y from 0 to 1 on the slide, or hide
+		on('remote-pointer', (data) => {
+			if (!socket.data.remote) return;
+			if (data.hide === true) {
+				io.to('presenter').emit('pointer', { hide: true });
+				return;
+			}
+			if (!isUnit(data.x) || !isUnit(data.y)) return;
+			const now = Date.now();
+			if (now - (socket.data.lastPointer || 0) < POINTER_INTERVAL) return;
+			socket.data.lastPointer = now;
+			io.to('presenter').emit('pointer', { x: data.x, y: data.y });
+		});
+
 		socket.on('disconnect', () => {
 			if (presenterSockets.delete(socket.id)) remoteStatus();
 		});
@@ -596,6 +611,10 @@ function isId(value) {
 
 function isText(value, maxLength) {
 	return typeof value === 'string' && value.length > 0 && value.length <= maxLength;
+}
+
+function isUnit(value) {
+	return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
 function isLoopback(req) {
